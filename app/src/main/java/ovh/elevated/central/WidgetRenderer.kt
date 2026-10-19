@@ -409,7 +409,7 @@ class WidgetRenderer(private val context: Context, private val input: RenderInpu
 
         margin(R.id.weather_main, top = 0)
         icon(R.id.weather_icon, w?.let { Formulas.weatherIcon(it.code, it.isDay) } ?: 0, 55, theme.sat(70))
-        margin(R.id.weather_icon, end = 5)
+        margin(R.id.weather_icon, end = 5 + 10) // padding_right 5 + stack margin 10
         text(R.id.weather_temp, 50, w?.tempText ?: "--°C")
         if (w != null) text(R.id.weather_feels, 40, w.apparentText, 0xFF9E9E9E.toInt())
         else text(R.id.weather_feels, 25, context.getString(R.string.no_weather), 0xFF9E9E9E.toInt())
@@ -469,9 +469,13 @@ class WidgetRenderer(private val context: Context, private val input: RenderInpu
         rv.setOnClickPendingIntent(R.id.btn_hide, broadcast(ActionReceiver.ACTION_TOGGLE_PANELS))
     }
 
+    /**
+     * The button shapes have no shape_type, i.e. Kustom's default SQUARE: shape_height (60) is
+     * ignored and they are 80 x 80 (confirmed on a device screenshot).
+     */
     private fun extraButton(frame: Int, bg: Int, iconId: Int, res: Int, iconSize: Int, padTop: Int, bgColor: Int, iconColor: Int) {
-        size(frame, 80, 60)
-        rv.setImageViewBitmap(bg, Shapes.roundRect(px(80), px(60), px(25), bgColor))
+        size(frame, 80, 80)
+        rv.setImageViewBitmap(bg, Shapes.roundRect(px(80), px(80), px(25), bgColor))
         icon(iconId, res, iconSize, iconColor)
         margin(iconId, top = padTop)
     }
@@ -500,7 +504,9 @@ class WidgetRenderer(private val context: Context, private val input: RenderInpu
             size(R.id.len_pill, pill, 30)
             text(R.id.music_pos, 20, Formulas.mediaTime(m.positionMs, m.lengthMs, m.stopped))
             text(R.id.music_len, 20, Formulas.mediaTime(m.lengthMs, m.lengthMs, m.stopped))
-            size(R.id.music_progress, if (long) 245 else 300, 8)
+            // Measured on a device screenshot of the preset: 306 x 9.5 units for style_size 300;
+            // the long-track size (245) is scaled the same way.
+            size(R.id.music_progress, if (long) 250 else 306, 9.5f)
             margin(R.id.music_progress, start = 10, top = 15, end = 10, bottom = 15)
             val p = if (m.lengthMs > 0) (m.positionMs * 1000 / m.lengthMs).toInt().coerceIn(0, 1000) else 0
             rv.setProgressBar(R.id.music_progress, 1000, p, false)

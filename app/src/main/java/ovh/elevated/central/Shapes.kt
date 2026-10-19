@@ -17,9 +17,10 @@ object Shapes {
         Bitmap.createBitmap(max(1, w.roundToInt()), max(1, h.roundToInt()), Bitmap.Config.ARGB_8888)
 
     /**
-     * A panel: a filled rounded rect of [innerW] x [innerH] centred inside a stroked rounded rect
-     * of ([innerW] + stroke / 2) x ([innerH] + stroke / 2), like the preset's Background + Stroke pair.
-     * All values are in pixels; the bitmap is (inner + 1.5 * stroke) on each axis.
+     * A panel: a stroked rounded rect of ([innerW] + stroke / 2) x ([innerH] + stroke / 2) with a
+     * filled rounded rect of [innerW] x [innerH] drawn on top of it, like the preset's Stroke and
+     * Background shapes (Background is the later layer, so its translucent fill covers the inner
+     * 1.5 units of the stroke). All values are in pixels; the bitmap is (inner + 1.5 * stroke) per axis.
      */
     fun panel(
         innerW: Float, innerH: Float, stroke: Float,
@@ -32,11 +33,6 @@ object Shapes {
         val cy = bmp.height / 2f
         val p = Paint(Paint.ANTI_ALIAS_FLAG)
 
-        p.style = Paint.Style.FILL
-        p.color = fill
-        val fr = RectF(cx - innerW / 2, cy - innerH / 2, cx + innerW / 2, cy + innerH / 2)
-        c.drawRoundRect(fr, fillRadius.coerceAtLeast(0f), fillRadius.coerceAtLeast(0f), p)
-
         if (stroke > 0f) {
             p.style = Paint.Style.STROKE
             p.strokeWidth = stroke
@@ -45,6 +41,11 @@ object Shapes {
             val sh = (innerH + stroke / 2) / 2
             c.drawRoundRect(RectF(cx - sw, cy - sh, cx + sw, cy + sh), strokeRadius, strokeRadius, p)
         }
+
+        p.style = Paint.Style.FILL
+        p.color = fill
+        val fr = RectF(cx - innerW / 2, cy - innerH / 2, cx + innerW / 2, cy + innerH / 2)
+        c.drawRoundRect(fr, fillRadius.coerceAtLeast(0f), fillRadius.coerceAtLeast(0f), p)
         return bmp
     }
 

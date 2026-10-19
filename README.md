@@ -74,7 +74,7 @@ These are deliberate, or are places where the preset or Android don't give an ex
 - **Weather location.** No location is committed to the repo. Grant location or enter one in Settings. If the geocoder can't name the place, the coordinates are shown.
 - **Brightness icon thresholds** divide by 176, while the text divides by 255, exactly as in the preset.
 - **Wind direction** uses the preset's list (`N, NNE, NE, NEE, …`). The index wraps at 360°, where the preset would have overflowed.
-- Things the export doesn't specify: progress bar thickness (8 units) and the default text size (20 units) for the four texts without one. Uptime/battery values with one decimal always show the decimal (`3.0h`).
+- The progress bar is 306 × 9.5 units, measured from a device screenshot of the preset (the export only gives style_size/style_width). The default text size (20 units) is assumed for the four texts that have none. Uptime/battery values with one decimal always show the decimal (`3.0h`).
 - The `Left Arrow`/`Right Arrow` layers were set to `REMOVE` in the preset, so they are not ported.
 
 ## Project layout

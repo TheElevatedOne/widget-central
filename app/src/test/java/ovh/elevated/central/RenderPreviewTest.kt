@@ -64,8 +64,10 @@ class RenderPreviewTest {
         radius = 40, stroke = 6, clockSize = 100, dateSize = 45, use24h = false, panelsVisible = true,
     )
 
-    private fun render(name: String, kind: WidgetKind, w: Int, h: Int, st: DeviceState, th: Theme = theme): Bitmap {
-        val input = RenderInput(kind, w.toFloat(), h.toFloat(), th, st, weather, "Bratislava, SK")
+    private fun render(name: String, kind: WidgetKind, w: Int, h: Int, st: DeviceState, th: Theme = theme): Bitmap =
+        drawToFile(name, RenderInput(kind, w.toFloat(), h.toFloat(), th, st, weather, "Bratislava, SK"), w, h)
+
+    private fun drawToFile(name: String, input: RenderInput, w: Int, h: Int): Bitmap {
         val views = WidgetRenderer(context, input).build()
         val parent = FrameLayout(context)
         val v = views.apply(context, parent)
@@ -92,6 +94,31 @@ class RenderPreviewTest {
         render("music", WidgetKind.MUSIC, 1009, 640, state(true, true))
         render("weather", WidgetKind.WEATHER, 760, 560, state(true, true))
         assertTrue(File("build/previews/clock.png").exists())
+        // Same pixel scale as a 1150 px wide KWGT screenshot (2.095 px per unit)
+        render("compare_real", WidgetKind.CENTRAL, 1157, 2309, state(playing = true, alarm = true))
+        compareWithDeviceScreenshot()
+    }
+
+    /**
+     * Same data as a device screenshot of the original KWGT widget (used to check alignment by
+     * blending the two images): 1157 x 2309 px is 2.095 px per preset unit.
+     */
+    private fun compareWithDeviceScreenshot() {
+        val w = WeatherNow.parse(
+            """{"temperature_2m":13.2,"relative_humidity_2m":46,"apparent_temperature":11.0,"is_day":0,""" +
+                """"precipitation":0.0,"weather_code":2,"cloud_cover":82,"wind_speed_10m":1.1,""" +
+                """"wind_direction_10m":18,"wind_gusts_10m":5.0}""",
+        )!!
+        val st = state(playing = true, alarm = true).copy(
+            uptimeSeconds = 22 * 86400L, batterySeconds = 35 * 3600L, batteryLevel = 80, mediaVolume = 60,
+            media = MediaState(
+                MediaState.State.PAUSED, "14:52 Ready When You Are!", "Danger", "Haven (Original Game Soundtrack)",
+                cover(), 26_000, 265_000, null,
+            ),
+        )
+        val th = theme.copy(accent = 0xFFAD5B3D.toInt())
+        val input = RenderInput(WidgetKind.CENTRAL, 1157f, 2309f, th, st, w, "Bratislava, SK")
+        drawToFile("compare_real_data", input, 1157, 2309)
     }
 
     /** The light partial update must apply on top of a full layout and change only live values. */
