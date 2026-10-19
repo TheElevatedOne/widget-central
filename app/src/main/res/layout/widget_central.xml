@@ -1,0 +1,33 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Full "Kwgt Central" layout: Clock, Date/Alarm, Music, then Weather + Extra side by side. -->
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/widget_root"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent">
+
+    <LinearLayout
+        android:id="@+id/main_stack"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:layout_gravity="center"
+        android:gravity="center_horizontal"
+        android:orientation="vertical">
+
+        <include layout="@layout/panel_clock" />
+
+        <include layout="@layout/panel_date" />
+
+        <include layout="@layout/panel_music" />
+
+        <LinearLayout
+            android:id="@+id/bottom_row"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:orientation="horizontal">
+
+            <include layout="@layout/panel_weather" />
+
+            <include layout="@layout/panel_extra" />
+        </LinearLayout>
+    </LinearLayout>
+</FrameLayout>

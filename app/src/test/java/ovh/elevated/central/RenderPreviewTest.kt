@@ -1,0 +1,102 @@
+package ovh.elevated.central
+
+import android.content.Context
+import android.graphics.Bitmap
+import android.graphics.Canvas
+import android.graphics.Color
+import android.graphics.LinearGradient
+import android.graphics.Paint
+import android.graphics.Shader
+import android.view.View
+import android.widget.FrameLayout
+import androidx.test.core.app.ApplicationProvider
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
+import java.io.File
+
+/**
+ * Renders every widget variant off-device with Robolectric's native graphics and writes PNGs to
+ * app/build/previews/. Used to check the layout without an emulator; see TESTING.md.
+ */
+@RunWith(RobolectricTestRunner::class)
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
+@Config(sdk = [34], qualifiers = "w411dp-h891dp-xxhdpi")
+class RenderPreviewTest {
+
+    private val context: Context = ApplicationProvider.getApplicationContext()
+
+    /** Same numbers as the original preset thumbnail. */
+    private val weather = WeatherNow.parse(
+        """{"time":"2026-08-27T01:30","interval":900,"temperature_2m":19.2,"relative_humidity_2m":63,""" +
+            """"apparent_temperature":18.8,"is_day":0,"precipitation":0.0,"weather_code":3,"cloud_cover":100,""" +
+            """"wind_speed_10m":6.6,"wind_direction_10m":77,"wind_gusts_10m":10.1}""",
+    )!!
+
+    private fun cover(): Bitmap {
+        val b = Bitmap.createBitmap(300, 300, Bitmap.Config.ARGB_8888)
+        val p = Paint().apply {
+            shader = LinearGradient(0f, 0f, 300f, 300f, Color.rgb(90, 200, 230), Color.rgb(40, 50, 120), Shader.TileMode.CLAMP)
+        }
+        Canvas(b).drawRect(0f, 0f, 300f, 300f, p)
+        return b
+    }
+
+    private fun state(playing: Boolean, alarm: Boolean) = DeviceState(
+        brightnessRaw = 255, brightnessAuto = false, uptimeSeconds = 21 * 86400L,
+        batteryLevel = 64, charging = false, batterySeconds = 26 * 3600L,
+        batteryColor = Formulas.BatteryTextColor.NORMAL,
+        mediaVolume = 66, ringVolume = 100, alarmVolume = 100, ringer = Formulas.Ringer.NORMAL,
+        nextAlarm = if (alarm) System.currentTimeMillis() + 9 * 3_600_000L else null,
+        media = if (playing) MediaState(
+            MediaState.State.PLAYING, "You're Gonna Need a Bigger Ukulele", "Chris Christodoulou",
+            "Risk of Rain 2 OST", cover(), 212_000, 297_000, null,
+        ) else MediaState.NONE,
+    )
+
+    private val theme = Theme(
+        accent = 0xFFB85744.toInt(), bg = Prefs.DEFAULT_BG, sep = Prefs.DEFAULT_SEP,
+        radius = 40, stroke = 6, clockSize = 100, dateSize = 45, use24h = false, panelsVisible = true,
+    )
+
+    private fun render(name: String, kind: WidgetKind, w: Int, h: Int, st: DeviceState, th: Theme = theme): Bitmap {
+        val input = RenderInput(kind, w.toFloat(), h.toFloat(), th, st, weather, "Bratislava, SK")
+        val views = WidgetRenderer(context, input).build()
+        val parent = FrameLayout(context)
+        val v = views.apply(context, parent)
+        v.measure(View.MeasureSpec.makeMeasureSpec(w, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(h, View.MeasureSpec.EXACTLY))
+        v.layout(0, 0, w, h)
+        val bmp = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
+        val c = Canvas(bmp)
+        c.drawColor(0xFF5A6470.toInt()) // stand-in wallpaper
+        v.draw(c)
+        val dir = File("build/previews").apply { mkdirs() }
+        File(dir, "$name.png").outputStream().use { bmp.compress(Bitmap.CompressFormat.PNG, 100, it) }
+        return bmp
+    }
+
+    @Test
+    fun renderAllVariants() {
+        val full = render("central_playing_alarm", WidgetKind.CENTRAL, 1009, 1848, state(playing = true, alarm = true))
+        assertEquals(1009, full.width)
+        render("central_stopped_noalarm", WidgetKind.CENTRAL, 1009, 1848, state(playing = false, alarm = false))
+        render("central_hidden", WidgetKind.CENTRAL, 1009, 1848, state(playing = false, alarm = false), theme.copy(panelsVisible = false))
+        render("central_small", WidgetKind.CENTRAL, 700, 1500, state(playing = true, alarm = true))
+        render("clock", WidgetKind.CLOCK, 1009, 540, state(true, true))
+        render("date", WidgetKind.DATE, 1009, 220, state(true, true))
+        render("music", WidgetKind.MUSIC, 1009, 640, state(true, true))
+        render("weather", WidgetKind.WEATHER, 760, 560, state(true, true))
+        assertTrue(File("build/previews/clock.png").exists())
+    }
+
+    /** minSdk is 31: make sure every RemoteViews call used is accepted there too. */
+    @Test
+    @Config(sdk = [31])
+    fun rendersOnMinSdk() {
+        render("central_api31", WidgetKind.CENTRAL, 1009, 1848, state(playing = true, alarm = true))
+    }
+}

@@ -1,0 +1,91 @@
+<?xml version="1.0" encoding="utf-8"?>
+<PreferenceScreen xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto">
+
+    <PreferenceCategory app:title="@string/cat_permissions">
+        <Preference
+            app:key="perm_notifications"
+            app:title="@string/perm_notifications" />
+        <Preference
+            app:key="perm_location"
+            app:title="@string/perm_location" />
+        <Preference
+            app:key="perm_background_location"
+            app:title="@string/perm_background_location" />
+    </PreferenceCategory>
+
+    <PreferenceCategory app:title="@string/cat_appearance">
+        <SwitchPreferenceCompat
+            app:defaultValue="true"
+            app:key="accent_from_wallpaper"
+            app:summary="@string/pref_accent_wallpaper_summary"
+            app:title="@string/pref_accent_wallpaper" />
+        <EditTextPreference
+            app:defaultValue="#FFB85744"
+            app:key="accent_color"
+            app:title="@string/pref_accent_color" />
+        <EditTextPreference
+            app:defaultValue="#C1000000"
+            app:key="bg_color"
+            app:title="@string/pref_bg_color" />
+        <EditTextPreference
+            app:defaultValue="#35FFFFFF"
+            app:key="sep_bar"
+            app:title="@string/pref_sep_color" />
+        <SeekBarPreference
+            android:max="50"
+            app:defaultValue="40"
+            app:key="r_radius"
+            app:showSeekBarValue="true"
+            app:title="@string/pref_radius" />
+        <SeekBarPreference
+            android:max="10"
+            app:defaultValue="6"
+            app:key="r_stroke"
+            app:showSeekBarValue="true"
+            app:title="@string/pref_stroke" />
+        <SeekBarPreference
+            android:max="140"
+            app:defaultValue="100"
+            app:key="ct_size"
+            app:min="40"
+            app:showSeekBarValue="true"
+            app:title="@string/pref_clock_size" />
+        <SeekBarPreference
+            android:max="70"
+            app:defaultValue="45"
+            app:key="dt_size"
+            app:min="20"
+            app:showSeekBarValue="true"
+            app:title="@string/pref_date_size" />
+        <SwitchPreferenceCompat
+            app:defaultValue="false"
+            app:key="clock_24h"
+            app:title="@string/pref_24h" />
+        <SwitchPreferenceCompat
+            app:defaultValue="true"
+            app:key="opacity"
+            app:summary="@string/pref_panels_visible_summary"
+            app:title="@string/pref_panels_visible" />
+    </PreferenceCategory>
+
+    <PreferenceCategory app:title="@string/cat_weather">
+        <SwitchPreferenceCompat
+            app:defaultValue="true"
+            app:key="use_device_location"
+            app:summary="@string/pref_device_location_summary"
+            app:title="@string/pref_device_location" />
+        <EditTextPreference
+            app:key="manual_lat"
+            app:title="@string/pref_manual_lat" />
+        <EditTextPreference
+            app:key="manual_lon"
+            app:title="@string/pref_manual_lon" />
+        <EditTextPreference
+            app:key="manual_name"
+            app:title="@string/pref_manual_name" />
+        <Preference
+            app:key="refresh_weather"
+            app:title="@string/pref_refresh" />
+    </PreferenceCategory>
+</PreferenceScreen>
