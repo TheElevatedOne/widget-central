@@ -100,8 +100,10 @@ object WeatherRepository {
 
     private fun fmt(v: Double) = String.format(Locale.US, "%.4f", v)
 
-    /** Fetches and stores the current weather. Returns true on success. */
-    suspend fun refresh(context: Context): Boolean = withContext(Dispatchers.IO) {
+    enum class Result { OK, NO_LOCATION, NETWORK_ERROR }
+
+    /** Fetches and stores the current weather. */
+    suspend fun refresh(context: Context): Result = withContext(Dispatchers.IO) {
         val prefs = Prefs(context)
         var lat = prefs.manualLat
         var lon = prefs.manualLon
@@ -111,24 +113,30 @@ object WeatherRepository {
             if (loc != null) {
                 lat = loc.latitude
                 lon = loc.longitude
-                name = placeName(context, loc) ?: name
+                // A manual name would label the wrong place here; fall back to coordinates instead.
+                name = placeName(context, loc).orEmpty()
             }
         }
         if (lat == null || lon == null) {
             Log.w(TAG, "No location available (grant location or set it manually)")
-            return@withContext false
+            return@withContext Result.NO_LOCATION
         }
+        if (name.isEmpty()) name = String.format(Locale.US, "%.2f, %.2f", lat, lon)
         try {
             val conn = URL(url(lat, lon)).openConnection() as HttpURLConnection
             conn.connectTimeout = 15_000
             conn.readTimeout = 15_000
+            if (conn.responseCode != HttpURLConnection.HTTP_OK) {
+                Log.w(TAG, "Open-Meteo HTTP ${conn.responseCode}")
+                return@withContext Result.NETWORK_ERROR
+            }
             val body = conn.inputStream.bufferedReader().use { it.readText() }
             val current = JSONObject(body).getJSONObject("current").toString()
             WeatherStore.save(context, current, name)
-            true
+            Result.OK
         } catch (e: Exception) {
             Log.w(TAG, "Weather request failed", e)
-            false
+            Result.NETWORK_ERROR
         }
     }
 
@@ -171,9 +179,11 @@ object WeatherRepository {
 
 class WeatherWorker(context: Context, params: WorkerParameters) : CoroutineWorker(context, params) {
     override suspend fun doWork(): Result {
-        val ok = WeatherRepository.refresh(applicationContext)
+        val result = WeatherRepository.refresh(applicationContext)
         Widgets.updateAll(applicationContext)
-        return if (ok || runAttemptCount >= 2) Result.success() else Result.retry()
+        // Retrying cannot help without a location; network errors get two retries.
+        return if (result == WeatherRepository.Result.NETWORK_ERROR && runAttemptCount < 2) Result.retry()
+        else Result.success()
     }
 
     companion object {

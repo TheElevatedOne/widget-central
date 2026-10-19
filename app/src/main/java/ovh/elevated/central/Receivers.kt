@@ -77,6 +77,7 @@ class SystemEventReceiver : BroadcastReceiver() {
         if (intent.action == Intent.ACTION_BOOT_COMPLETED || intent.action == Intent.ACTION_MY_PACKAGE_REPLACED) {
             if (Widgets.hasAny(context)) WeatherWorker.schedule(context)
         }
-        Widgets.updateAll(context)
+        // Time zone / locale changes affect formats, so redraw everything.
+        Widgets.updateAll(context, forceFull = true)
     }
 }

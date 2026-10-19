@@ -106,7 +106,8 @@ class LiveUpdateService : NotificationListenerService() {
         runCatching { getSystemService(MediaSessionManager::class.java).removeOnActiveSessionsChangedListener(sessionsListener) }
         runCatching { WallpaperManager.getInstance(this).removeOnColorsChangedListener(wallpaperListener) }
         watchControllers(emptyList())
-        requestRebind(ComponentName(this, LiveUpdateService::class.java))
+        // Ask to be bound again (e.g. after the process was killed); fails if access was revoked.
+        runCatching { requestRebind(ComponentName(this, LiveUpdateService::class.java)) }
     }
 
     private fun watchControllers(list: List<MediaController>) {

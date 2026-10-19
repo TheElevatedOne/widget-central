@@ -58,7 +58,7 @@ between them so you can look at the widget. `./scripts/emulator-test.sh shot NAM
 | 16 | Resize the widget | Everything scales together and keeps the proportions |
 | 17 | Rotate to landscape | Re-scales to the landscape size |
 | 18 | Taps: clock panel, date, alarm, weather | Clock app, calendar app (or the default), clock app, AccuWeather if installed, otherwise Settings |
-| 19 | Revoke notification access and repeat 2 / 6 | Updates arrive only on taps, alarm/time changes and the 30-min refresh (this is expected) |
+| 19 | Revoke notification access and repeat 2 / 6 | Updates arrive only on taps, alarm/time changes and the 30-min refresh (this is expected). The music panel says "Tap to enable music (notification access)" and opens Settings |
 
 Reset everything with `./scripts/emulator-test.sh reset`.
 
@@ -67,7 +67,7 @@ Reset everything with `./scripts/emulator-test.sh reset`.
 `./gradlew testDebugUnitTest` runs:
 
 - `FormulasTest`: the Kustom formulas (uptime, battery, wind, media time, alarm colour, weather icons)
-- `RenderPreviewTest`: renders all widget variants with Robolectric native graphics into `app/build/previews/*.png` (playing + alarm, stopped + no alarm, hidden, smaller size, each single panel)
+- `RenderPreviewTest`: checks that the light partial update applies on top of a full layout, checks the no-access music hint, and renders all widget variants with Robolectric native graphics into `app/build/previews/*.png` (playing + alarm, stopped + no alarm, hidden, smaller size, each single panel)
 
 ## 6. Things worth reporting
 

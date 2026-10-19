@@ -54,6 +54,8 @@ class RenderInput(
     val state: DeviceState,
     val weather: WeatherNow?,
     val locationName: String,
+    /** Notification access granted (needed to read media sessions). */
+    val mediaAccess: Boolean = true,
     val now: Long = System.currentTimeMillis(),
 )
 
@@ -170,6 +172,18 @@ class WidgetRenderer(private val context: Context, private val input: RenderInpu
         return rv
     }
 
+    /**
+     * Only the values that change often (stats, alarm colour, play state, progress). Sent with
+     * partiallyUpdateAppWidget so the panel bitmaps are not re-sent on every battery/volume tick.
+     * Callers must do a full [build] whenever [Widgets] structure key changes.
+     */
+    fun buildDynamic(): RemoteViews {
+        if (Panel.CLOCK in panels) clockStats()
+        if (Panel.DATE in panels) alarmColor()
+        if (Panel.MUSIC in panels) musicDynamic()
+        return rv
+    }
+
     private fun panelBackground(
         panelId: Int, bgId: Int, p: Panel, strokeColor: Int,
         fillRadius: Float = theme.radius.toFloat(), fade: Float = 1f,
@@ -216,6 +230,10 @@ class WidgetRenderer(private val context: Context, private val input: RenderInpu
         tint(R.id.clock_sep, theme.sep)
 
         margin(R.id.stats_row2, top = 5)
+        clockStats()
+    }
+
+    private fun clockStats() {
         val iconColor = theme.sat(70)
         val st = state
 
@@ -283,20 +301,29 @@ class WidgetRenderer(private val context: Context, private val input: RenderInpu
         margin(R.id.date_divider, start = 10, end = 10)
         tint(R.id.date_divider, theme.sep)
 
+        icon(R.id.alarm_icon, R.drawable.ic_clock_alarm, 45, null)
+        val time = SimpleDateFormat(if (theme.use24h) "HH:mm" else "hh:mm", Locale.getDefault()).format(Date(alarm))
+        text(R.id.alarm_time, dt, time)
+        margin(R.id.alarm_time, start = 5)
+        val ampm = if (theme.use24h) "" else SimpleDateFormat("a", Locale.US).format(Date(alarm))
+        text(R.id.alarm_ampm, dt, ampm)
+        margin(R.id.alarm_ampm, start = 10)
+        visible(R.id.alarm_ampm, ampm.isNotEmpty())
+        rv.setOnClickPendingIntent(R.id.alarm_group, activity(3, Intents.clock(context)))
+        alarmColor()
+    }
+
+    /** `tf(si(alarmd), H)` changes every hour, so the colour is part of the light updates. */
+    private fun alarmColor() {
+        val alarm = state.nextAlarm ?: return
         val color = when (Formulas.alarmUrgency(alarm - input.now)) {
             Formulas.AlarmUrgency.RESTED -> theme.sat(75)
             Formulas.AlarmUrgency.SHORT -> KColor.sat(KColor.mix(0xFFFF6000.toInt(), theme.accent, 40), 75)
             Formulas.AlarmUrgency.VERY_SHORT -> KColor.sat(KColor.mix(0xFFFF0000.toInt(), theme.accent, 40), 75)
         }
-        icon(R.id.alarm_icon, R.drawable.ic_clock_alarm, 45, color)
-        val time = SimpleDateFormat(if (theme.use24h) "HH:mm" else "hh:mm", Locale.getDefault()).format(Date(alarm))
-        text(R.id.alarm_time, dt, time, color)
-        margin(R.id.alarm_time, start = 5)
-        val ampm = if (theme.use24h) "" else SimpleDateFormat("a", Locale.US).format(Date(alarm))
-        text(R.id.alarm_ampm, dt, ampm, color)
-        margin(R.id.alarm_ampm, start = 10)
-        visible(R.id.alarm_ampm, ampm.isNotEmpty())
-        rv.setOnClickPendingIntent(R.id.alarm_group, activity(3, Intents.clock(context)))
+        tint(R.id.alarm_icon, color)
+        rv.setTextColor(R.id.alarm_time, color)
+        rv.setTextColor(R.id.alarm_ampm, color)
     }
 
     // ---- Music --------------------------------------------------------------------------------
@@ -304,7 +331,9 @@ class WidgetRenderer(private val context: Context, private val input: RenderInpu
     private fun music() {
         val m = state.media
         panelBackground(R.id.music_panel, R.id.music_bg, Panel.MUSIC, KColor.lum(theme.sat(70), 68))
-        rv.setOnClickPendingIntent(R.id.music_panel, activity(4, Intents.musicPlayer(context, m.packageName)))
+        // Without notification access no media session is visible: point the user to Settings.
+        val musicClick = if (input.mediaAccess) Intents.musicPlayer(context, m.packageName) else Intents.settings(context)
+        rv.setOnClickPendingIntent(R.id.music_panel, activity(4, musicClick))
 
         margin(R.id.music_content, top = 20)
 
@@ -323,7 +352,8 @@ class WidgetRenderer(private val context: Context, private val input: RenderInpu
 
         margin(R.id.music_info, start = 20)
         for (id in intArrayOf(R.id.music_title, R.id.music_artist, R.id.music_album)) size(id, 305, null)
-        text(R.id.music_title, 25, if (m.stopped) context.getString(R.string.no_music) else m.title)
+        val stoppedTitle = context.getString(if (input.mediaAccess) R.string.no_music else R.string.no_music_access)
+        text(R.id.music_title, 25, if (m.stopped) stoppedTitle else m.title)
         // Artist/album have text size 0 while stopped in the preset, i.e. they disappear.
         text(R.id.music_artist, 20, m.artist)
         text(R.id.music_album, 20, m.album)
@@ -335,18 +365,26 @@ class WidgetRenderer(private val context: Context, private val input: RenderInpu
         tint(R.id.len_bg, theme.sep)
         rv.setColorStateList(R.id.music_progress, "setProgressTintList", ColorStateList.valueOf(theme.sat(70)))
         rv.setColorStateList(R.id.music_progress, "setProgressBackgroundTintList", ColorStateList.valueOf(theme.sep))
-        progress(this, m)
 
         margin(R.id.music_controls, top = 4)
         val small = KColor.lum(KColor.sat(theme.accent, 5), 30)
         val big = KColor.lum(KColor.sat(theme.accent, 5), 50)
         control(R.id.btn_prev, R.id.btn_prev_bg, R.id.btn_prev_icon, 55, 45, small, R.drawable.ic_media_previous, 0)
-        control(R.id.btn_play, R.id.btn_play_bg, R.id.btn_play_icon, 70, 60, big,
-            if (m.state == MediaState.State.PLAYING) R.drawable.ic_media_pause else R.drawable.ic_media_play, 40)
+        control(R.id.btn_play, R.id.btn_play_bg, R.id.btn_play_icon, 70, 60, big, R.drawable.ic_media_play, 40)
         control(R.id.btn_next, R.id.btn_next_bg, R.id.btn_next_icon, 55, 45, small, R.drawable.ic_media_next, 40)
         rv.setOnClickPendingIntent(R.id.btn_prev, broadcast(ActionReceiver.ACTION_PREVIOUS))
         rv.setOnClickPendingIntent(R.id.btn_play, broadcast(ActionReceiver.ACTION_PLAY_PAUSE))
         rv.setOnClickPendingIntent(R.id.btn_next, broadcast(ActionReceiver.ACTION_NEXT))
+        musicDynamic()
+    }
+
+    private fun musicDynamic() {
+        val m = state.media
+        rv.setImageViewResource(
+            R.id.btn_play_icon,
+            if (m.state == MediaState.State.PLAYING) R.drawable.ic_media_pause else R.drawable.ic_media_play,
+        )
+        progress(this, m)
     }
 
     private fun control(frame: Int, bg: Int, iconId: Int, d: Int, iconSize: Int, color: Int, res: Int, start: Int) {

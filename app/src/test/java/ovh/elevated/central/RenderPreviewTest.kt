@@ -9,6 +9,7 @@ import android.graphics.Paint
 import android.graphics.Shader
 import android.view.View
 import android.widget.FrameLayout
+import android.widget.TextView
 import androidx.test.core.app.ApplicationProvider
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -91,6 +92,32 @@ class RenderPreviewTest {
         render("music", WidgetKind.MUSIC, 1009, 640, state(true, true))
         render("weather", WidgetKind.WEATHER, 760, 560, state(true, true))
         assertTrue(File("build/previews/clock.png").exists())
+    }
+
+    /** The light partial update must apply on top of a full layout and change only live values. */
+    @Test
+    fun dynamicUpdateReappliesOnFullLayout() {
+        val full = RenderInput(WidgetKind.CENTRAL, 1009f, 1848f, theme, state(playing = true, alarm = true), weather, "X")
+        val view = WidgetRenderer(context, full).build().apply(context, FrameLayout(context))
+
+        val changed = state(playing = false, alarm = true).copy(mediaVolume = 7, batteryLevel = 5)
+        val partial = RenderInput(WidgetKind.CENTRAL, 1009f, 1848f, theme, changed, weather, "X")
+        WidgetRenderer(context, partial).buildDynamic().reapply(context, view)
+
+        assertEquals("7%", view.findViewById<TextView>(R.id.stat_volume_text).text.toString())
+        // The title is structural: untouched by the partial update.
+        assertEquals("You're Gonna Need a Bigger Ukulele", view.findViewById<TextView>(R.id.music_title).text.toString())
+        assertEquals("00:00", view.findViewById<TextView>(R.id.music_pos).text.toString())
+    }
+
+    @Test
+    fun musicPanelAsksForAccessWhenMissing() {
+        val input = RenderInput(WidgetKind.MUSIC, 1009f, 640f, theme, state(false, false), weather, "", mediaAccess = false)
+        val view = WidgetRenderer(context, input).build().apply(context, FrameLayout(context))
+        assertEquals(
+            context.getString(R.string.no_music_access),
+            view.findViewById<TextView>(R.id.music_title).text.toString(),
+        )
     }
 
     /** minSdk is 31: make sure every RemoteViews call used is accepted there too. */

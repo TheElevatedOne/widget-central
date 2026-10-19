@@ -6,6 +6,7 @@ import android.content.SharedPreferences
 import android.content.pm.PackageManager
 import android.os.Bundle
 import android.provider.Settings
+import android.text.InputType
 import android.text.format.DateUtils
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AppCompatActivity
@@ -50,6 +51,12 @@ class SettingsFragment : PreferenceFragmentCompat(), SharedPreferences.OnSharedP
         }
         for (key in listOf(Prefs.KEY_MANUAL_LAT, Prefs.KEY_MANUAL_LON, Prefs.KEY_MANUAL_NAME)) {
             findPreference<EditTextPreference>(key)?.summaryProvider = EditTextPreference.SimpleSummaryProvider.getInstance()
+        }
+        for (key in listOf(Prefs.KEY_MANUAL_LAT, Prefs.KEY_MANUAL_LON)) {
+            findPreference<EditTextPreference>(key)?.setOnBindEditTextListener {
+                it.inputType = InputType.TYPE_CLASS_NUMBER or InputType.TYPE_NUMBER_FLAG_DECIMAL or
+                    InputType.TYPE_NUMBER_FLAG_SIGNED
+            }
         }
         findPreference<EditTextPreference>(Prefs.KEY_MANUAL_LAT)?.setOnPreferenceChangeListener { _, v ->
             (v as String).isBlank() || v.trim().toDoubleOrNull()?.let { it in -90.0..90.0 } == true

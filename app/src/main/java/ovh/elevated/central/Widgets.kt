@@ -31,6 +31,8 @@ abstract class BaseWidget(private val kind: WidgetKind) : AppWidgetProvider() {
         if (WeatherStore.json(context) == null) WeatherWorker.refreshNow(context)
     }
 
+    override fun onDeleted(context: Context, ids: IntArray) = Widgets.forget(ids)
+
     override fun onDisabled(context: Context) {
         if (!Widgets.hasAny(context)) WeatherWorker.cancel(context)
     }
@@ -53,39 +55,93 @@ object Widgets {
     fun hasMusic(context: Context) =
         ids(context, WidgetKind.CENTRAL).isNotEmpty() || ids(context, WidgetKind.MUSIC).isNotEmpty()
 
-    fun updateAll(context: Context) {
+    /**
+     * Last structure key sent with a full update, per widget id. While the key stays the same
+     * only a light partial update is sent (no bitmaps). Lost on process death, which simply
+     * means the next update is a full one.
+     */
+    private val lastKey = HashMap<Int, List<Any?>>()
+
+    /** Updates every widget; full updates only where something structural changed. */
+    fun updateAll(context: Context, forceFull: Boolean = false) {
+        val snapshot = Snapshot.read(context)
         for (kind in WidgetKind.entries) {
             val ids = ids(context, kind)
-            if (ids.isNotEmpty()) update(context, kind, ids)
+            if (ids.isNotEmpty()) update(context, kind, ids, forceFull, snapshot)
         }
     }
 
-    fun update(context: Context, kind: WidgetKind, ids: IntArray) {
-        if (ids.isEmpty()) return
+    /** Called by the providers (added, resized, periodic update): always a full update. */
+    fun update(context: Context, kind: WidgetKind, ids: IntArray) =
+        update(context, kind, ids, forceFull = true, Snapshot.read(context))
+
+    @Synchronized
+    private fun update(context: Context, kind: WidgetKind, ids: IntArray, forceFull: Boolean, snap: Snapshot) {
         val manager = AppWidgetManager.getInstance(context)
-        val prefs = Prefs(context)
-        val theme = Theme.from(prefs)
-        val state = DeviceStateReader.read(context)
-        val weather = WeatherStore.current(context)
-        val loc = WeatherStore.locationName(context)
         for (id in ids) {
             try {
                 val (w, h) = sizePx(context, manager, id, kind)
-                val input = RenderInput(kind, w, h, theme, state, weather, loc)
-                manager.updateAppWidget(id, WidgetRenderer(context, input).build())
+                val input = RenderInput(kind, w, h, snap.theme, snap.state, snap.weather, snap.loc, snap.mediaAccess)
+                val key = structureKey(input, snap.weatherJson)
+                val renderer = WidgetRenderer(context, input)
+                if (forceFull || lastKey[id] != key) {
+                    manager.updateAppWidget(id, renderer.build())
+                    lastKey[id] = key
+                } else {
+                    manager.partiallyUpdateAppWidget(id, renderer.buildDynamic())
+                }
             } catch (e: Exception) {
+                lastKey.remove(id)
                 Log.e(TAG, "Failed to update widget $id", e)
             }
         }
     }
 
+    /** Everything a full update depends on that [WidgetRenderer.buildDynamic] does not set. */
+    private fun structureKey(input: RenderInput, weatherJson: String?): List<Any?> {
+        val m = input.state.media
+        return listOf(
+            input.kind, input.widthPx, input.heightPx, input.theme, input.mediaAccess,
+            input.state.nextAlarm, weatherJson, input.locationName,
+            m.stopped, m.title, m.artist, m.album, m.packageName, m.art?.width, m.art?.height,
+        )
+    }
+
+    private class Snapshot(
+        val theme: Theme,
+        val state: DeviceState,
+        val weatherJson: String?,
+        val weather: WeatherNow?,
+        val loc: String,
+        val mediaAccess: Boolean,
+    ) {
+        companion object {
+            fun read(context: Context): Snapshot {
+                val json = WeatherStore.json(context)
+                return Snapshot(
+                    theme = Theme.from(Prefs(context)),
+                    state = DeviceStateReader.read(context),
+                    weatherJson = json,
+                    weather = json?.let(WeatherNow::parse),
+                    loc = WeatherStore.locationName(context),
+                    mediaAccess = LiveUpdateService.isEnabled(context),
+                )
+            }
+        }
+    }
+
+    @Synchronized
+    fun forget(ids: IntArray) = ids.forEach { lastKey.remove(it) }
+
     /** Cheap 1 s update of the music position / progress bar only. */
+    @Synchronized
     fun updateProgress(context: Context) {
         val manager = AppWidgetManager.getInstance(context)
         val media = MediaReader.read(context)
         val theme = Theme.from(Prefs(context))
         for (kind in listOf(WidgetKind.CENTRAL, WidgetKind.MUSIC)) {
             for (id in ids(context, kind)) {
+                if (id !in lastKey) continue // no full layout sent by this process yet
                 val (w, h) = sizePx(context, manager, id, kind)
                 val state = PROGRESS_STATE.copy(media = media, nextAlarm = alarmHint(context))
                 val input = RenderInput(kind, w, h, theme, state, null, "")
