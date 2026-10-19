@@ -13,18 +13,30 @@ jobs:
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
-          java-version: 17
+          java-version: 21
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          flutter-version: 3.47.7
       - uses: gradle/actions/setup-gradle@v4
-      - name: Build and test
-        run: ./gradlew assembleDebug testDebugUnitTest lintDebug
+      - name: Flutter analyze and test
+        run: |
+          flutter pub get
+          flutter analyze
+          flutter test
+      - name: Build APK
+        run: flutter build apk --release
+      - name: Widget tests and lint (Robolectric)
+        working-directory: android
+        run: ./gradlew :app:testDebugUnitTest :app:lintDebug
       - name: Upload APK
         uses: actions/upload-artifact@v4
         with:
-          name: central-debug-apk
-          path: app/build/outputs/apk/debug/app-debug.apk
+          name: central-apk
+          path: build/app/outputs/flutter-apk/app-release.apk
       - name: Upload rendered previews
         if: always()
         uses: actions/upload-artifact@v4
         with:
           name: widget-previews
-          path: app/build/previews/
+          path: android/app/build/previews/

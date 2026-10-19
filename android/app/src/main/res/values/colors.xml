@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="launcher_bg">#FF2B2B2B</color>
+    <color name="launcher_fg">#FFB85744</color>
+    <color name="app_background">#FF121212</color>
+</resources>

@@ -12,9 +12,9 @@ adbsh() { "$ADB" shell "$@"; }
 pause() { read -r -p "  → $1 — press Enter to continue " _; }
 
 cmd_install() {
-    (cd "$ROOT" && ./gradlew assembleDebug)
-    "$ADB" install -r "$ROOT/app/build/outputs/apk/debug/app-debug.apk"
-    adbsh am start -n "$PKG/.SettingsActivity"
+    (cd "$ROOT" && flutter build apk --release)
+    "$ADB" install -r "$ROOT/build/app/outputs/flutter-apk/app-release.apk"
+    adbsh am start -n "$PKG/.MainActivity"
 }
 
 cmd_setup() {
@@ -26,14 +26,22 @@ cmd_setup() {
     adbsh pm grant "$PKG" android.permission.ACCESS_BACKGROUND_LOCATION || true
     echo "Setting an emulator GPS fix (Bratislava)…"
     "$ADB" emu geo fix 17.1077 48.1486 || echo "  (not an emulator, skipped geo fix)"
-    echo "Done. Now add the widget: long-press home screen → Widgets → Central."
+    echo "Done. Now add the widget: in the app tap the add-to-home-screen button (top right),"
+    echo "or long-press the home screen → Widgets → Central."
     echo "The first weather fetch starts when the widget is added (or tap ↻ on it)."
 }
 
-volume() { adbsh cmd media_session volume --stream 3 --set "$1" >/dev/null 2>&1 || adbsh media volume --stream 3 --set "$1"; }
+# `cmd media_session volume --set` is ignored on recent emulator images: step with the volume keys
+# (down to 0 first, then up N steps; each step is one index of the 0..15 media stream).
+volume() {
+    local i
+    for i in $(seq 1 16); do adbsh input keyevent KEYCODE_VOLUME_DOWN; done
+    for i in $(seq 1 "$1"); do adbsh input keyevent KEYCODE_VOLUME_UP; done
+    adbsh input keyevent KEYCODE_BACK # close the volume panel
+}
 
 cmd_scenarios() {
-    echo "1) Clock ticking"; pause "check hh:mm:ss updates every second"
+    echo "1) Clock ticking (JetBrains Mono, redrawn every second)"; pause "check hh:mm:ss updates every second"
 
     echo "2) Battery 42 %, unplugged"
     adbsh dumpsys battery unplug; adbsh dumpsys battery set level 42
@@ -88,7 +96,15 @@ cmd_scenarios() {
     echo "13) Tap the eye button"
     pause "only the eye button remains (50 % alpha); tap it again to bring the panels back"
 
-    echo "Remaining manual checks: ringer modes (7), wallpaper change (15), resize (16), rotation (17), taps (18)."
+    echo "20) Clock without notification access (ClockService)"
+    adbsh cmd notification disallow_listener "$LISTENER"
+    sleep 2
+    adbsh dumpsys activity services "$PKG" | grep -q ClockService && echo "  ClockService running" || echo "  ClockService NOT running (open the app once)"
+    pause "the clock still ticks every second"
+    adbsh cmd notification allow_listener "$LISTENER"
+
+    echo "Remaining manual checks: ringer modes (7), wallpaper change (15), resize (16), rotation (17), taps (18),"
+    echo "the configuration app (21) and a reboot (22)."
 }
 
 cmd_shot() {

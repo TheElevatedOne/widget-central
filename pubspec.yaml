@@ -1,0 +1,28 @@
+name: central
+description: "Configuration app for the Central home screen widget (a native port of the Kwgt Central KWGT preset)."
+publish_to: 'none'
+version: 0.1.0+2
+
+environment:
+  sdk: ^3.13.5
+
+dependencies:
+  flutter:
+    sdk: flutter
+
+dev_dependencies:
+  flutter_test:
+    sdk: flutter
+  flutter_lints: ^6.0.0
+
+flutter:
+  uses-material-design: true
+  fonts:
+    - family: JetBrainsMono
+      fonts:
+        - asset: android/app/src/main/res/font/jetbrains_mono_medium.ttf
+          weight: 500
+        - asset: android/app/src/main/res/font/jetbrains_mono_bold.ttf
+          weight: 700
+        - asset: android/app/src/main/res/font/jetbrains_mono_extrabold.ttf
+          weight: 800

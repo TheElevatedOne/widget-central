@@ -1,0 +1,80 @@
+name: Release
+
+# Manual: Actions → Release → Run workflow, then enter an existing tag (e.g. 0.1.0).
+on:
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Existing git tag to build and release (e.g. 0.1.0)
+        required: true
+        default: 0.1.0
+      prerelease:
+        description: Mark the release as a pre-release
+        type: boolean
+        default: false
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    env:
+      TAG: ${{ inputs.tag }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: refs/tags/${{ inputs.tag }}
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 21
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          flutter-version: 3.47.7
+      - uses: gradle/actions/setup-gradle@v4
+
+      - name: Test
+        run: |
+          flutter pub get
+          flutter analyze
+          flutter test
+          (cd android && ./gradlew :app:testDebugUnitTest)
+
+      # Optional secrets for a stable signing key: RELEASE_KEYSTORE_BASE64 (base64 of the .jks),
+      # RELEASE_KEYSTORE_PASSWORD, RELEASE_KEY_ALIAS, RELEASE_KEY_PASSWORD. Without them the APK is
+      # signed with a throw-away debug key, and each release has to be uninstalled before the next.
+      - name: Signing key
+        env:
+          KEYSTORE_BASE64: ${{ secrets.RELEASE_KEYSTORE_BASE64 }}
+        run: |
+          if [ -n "$KEYSTORE_BASE64" ]; then
+            echo "$KEYSTORE_BASE64" | base64 -d > "$RUNNER_TEMP/release.jks"
+            echo "CENTRAL_KEYSTORE=$RUNNER_TEMP/release.jks" >> "$GITHUB_ENV"
+          else
+            echo "::warning::No RELEASE_KEYSTORE_BASE64 secret: signing with a debug key."
+          fi
+
+      - name: Build APK
+        env:
+          CENTRAL_KEYSTORE_PASSWORD: ${{ secrets.RELEASE_KEYSTORE_PASSWORD }}
+          CENTRAL_KEY_ALIAS: ${{ secrets.RELEASE_KEY_ALIAS }}
+          CENTRAL_KEY_PASSWORD: ${{ secrets.RELEASE_KEY_PASSWORD }}
+        run: |
+          # The version name comes from the tag; the version code from pubspec.yaml.
+          flutter build apk --release --build-name "${TAG#v}"
+          mkdir -p out
+          cp build/app/outputs/flutter-apk/app-release.apk "out/central-$TAG.apk"
+          (cd out && sha256sum "central-$TAG.apk" > "central-$TAG.apk.sha256")
+
+      - name: Publish release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ inputs.tag }}
+          name: Central ${{ inputs.tag }}
+          prerelease: ${{ inputs.prerelease }}
+          generate_release_notes: true
+          files: |
+            out/central-${{ inputs.tag }}.apk
+            out/central-${{ inputs.tag }}.apk.sha256
