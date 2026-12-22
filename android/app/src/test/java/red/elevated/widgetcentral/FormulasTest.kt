@@ -1,4 +1,4 @@
-package ovh.elevated.central
+package red.elevated.widgetcentral
 
 import org.junit.Assert.assertEquals
 import org.junit.Test

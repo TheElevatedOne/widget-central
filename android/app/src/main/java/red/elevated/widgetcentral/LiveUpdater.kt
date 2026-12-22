@@ -1,4 +1,4 @@
-package ovh.elevated.central
+package red.elevated.widgetcentral
 
 import android.annotation.SuppressLint
 import android.app.WallpaperManager

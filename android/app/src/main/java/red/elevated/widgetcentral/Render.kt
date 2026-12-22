@@ -1,4 +1,4 @@
-package ovh.elevated.central
+package red.elevated.widgetcentral
 
 import android.content.ComponentName
 import android.content.Context

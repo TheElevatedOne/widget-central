@@ -221,7 +221,7 @@ class CentralBridge {
     });
   }
 
-  static const channelName = 'ovh.elevated.central/config';
+  static const channelName = 'red.elevated.widgetcentral/config';
 
   final MethodChannel _channel;
   final _resumed = StreamController<void>.broadcast();

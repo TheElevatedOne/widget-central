@@ -121,7 +121,7 @@
             android:excludeFromRecents="true"
             android:exported="false"
             android:noHistory="true"
-            android:taskAffinity="ovh.elevated.central.tap"
+            android:taskAffinity="red.elevated.widgetcentral.tap"
             android:theme="@android:style/Theme.NoDisplay" />
 
         <receiver

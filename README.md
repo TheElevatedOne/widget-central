@@ -84,13 +84,18 @@ so a look can be kept or passed on.
 
 You need Android 12 or newer.
 
-1. Download `widget-central.apk` from [`dist/`](dist/widget-central.apk) (the current build) or an APK from
-   the [releases](../../releases).
-2. Open it on the phone and allow the installation. If Android refuses to update an older install
-   ("App not installed"), uninstall that one first: the two were signed with different keys.
-3. Open **Widget Central**, tap the add-to-home-screen button at the top and choose a widget, or
-   long-press the home screen → **Widgets** → **Widget Central**.
-4. Under **Access and background** allow what you want to use (see below).
+- **F-Droid.** The app is in my own F-Droid repository, not on f-droid.org. In the F-Droid app open
+  **Settings → Repositories → +** and add the address shown at [droid.elevated.red](https://droid.elevated.red);
+  Widget Central then installs and updates like any other F-Droid app.
+- **APK.** Download `widget-central-<version>.apk` from the [releases](../../releases) and open it on the
+  phone. It is the same file F-Droid installs, so the two update each other.
+
+Versions before 0.0.1 were called Central or had the app id `ovh.elevated.central`. Android does not
+update those: uninstall the old one and add the widget again.
+
+Then open **Widget Central**, tap the add-to-home-screen button at the top and choose a widget, or
+long-press the home screen → **Widgets** → **Widget Central**. Under **Access and background** allow
+what you want to use (see below).
 
 ## Permissions
 
@@ -110,7 +115,7 @@ All of them are optional; the table says what you lose without each.
 - Flutter 3.47 or newer, JDK 17 or newer (21 recommended), Android SDK 36.
 
   ```sh
-  flutter build apk --release     # build/app/outputs/flutter-apk/app-release.apk, signed with the debug key
+  flutter build apk --release     # build/app/outputs/flutter-apk/app-release.apk
   flutter run                     # build, install and open on a connected phone
   ```
 
@@ -124,11 +129,16 @@ All of them are optional; the table says what you lose without each.
 - `scripts/update-previews.sh` renders the pictures the launcher shows in its widget list.
 - GitHub Actions (`.github/workflows/android.yml`) analyses, tests, builds and lints every push and
   uploads the APK and the rendered pictures.
-- Releases: push a tag (for example `git push origin 0.2.0`), then **Actions → Release → Run workflow**
-  with that tag. For a stable signing key add the repository secrets `RELEASE_KEYSTORE_BASE64`
+- The release key: a release build is signed with the key named in
+  `~/.android/widget-central/release.properties` (`storeFile`, `storePassword`, `keyAlias`,
+  `keyPassword`) or, on GitHub, in the repository secrets `RELEASE_KEYSTORE_BASE64`
   (`base64 -w0 release.jks`), `RELEASE_KEYSTORE_PASSWORD`, `RELEASE_KEY_ALIAS` and
-  `RELEASE_KEY_PASSWORD`; without them every run signs with a new debug key and a release cannot be
-  installed over the previous one.
+  `RELEASE_KEY_PASSWORD`. Without either it is signed with the machine's debug key, and such a build
+  does not install over a release.
+- Releases: set the version in `pubspec.yaml` (`name+code`, the code is major × 10000 + minor × 100 +
+  patch), add its section to `CHANGELOG.md`, push a tag (for example `git push origin 0.0.2`), then
+  **Actions → Release → Run workflow** with that tag. The F-Droid repository picks the APK up from
+  the release.
 
 To test on an emulator see **[TESTING.md](TESTING.md)**.
 
@@ -198,7 +208,7 @@ lib/                     The app (Flutter)
   src/pages/             Home, a page of settings, Access
   src/widgets/           Setting rows, pickers (order, apps, tap action, colour), live preview
 test/                    App tests
-android/app/src/main/java/ovh/elevated/central/
+android/app/src/main/java/red/elevated/widgetcentral/
   Settings.kt          Every setting with its texts, range and default; the app's pages are built from it
   Render.kt            Draws the panels and says where the tap areas are
   Widgets.kt           Widget providers; full and partial updates, the clock tick

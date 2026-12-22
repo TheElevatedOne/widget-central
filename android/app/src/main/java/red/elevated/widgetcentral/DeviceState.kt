@@ -1,4 +1,4 @@
-package ovh.elevated.central
+package red.elevated.widgetcentral
 
 import android.app.ActivityManager
 import android.app.AlarmManager

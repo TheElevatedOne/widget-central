@@ -1,4 +1,4 @@
-package ovh.elevated.central
+package red.elevated.widgetcentral
 
 import kotlin.math.roundToInt
 import kotlin.math.roundToLong

@@ -1,13 +1,14 @@
 name: Release
 
-# Manual: Actions → Release → Run workflow, then enter an existing tag (e.g. 0.1.0).
+# Manual: Actions → Release → Run workflow, then enter an existing tag (e.g. 0.0.1).
+# The release notes are the tag's section in CHANGELOG.md.
 on:
   workflow_dispatch:
     inputs:
       tag:
-        description: Existing git tag to build and release (e.g. 0.1.0)
+        description: Existing git tag to build and release (e.g. 0.0.1)
         required: true
-        default: 0.1.0
+        default: 0.0.1
       prerelease:
         description: Mark the release as a pre-release
         type: boolean
@@ -42,19 +43,33 @@ jobs:
           flutter test
           (cd android && ./gradlew :app:testDebugUnitTest)
 
-      # Optional secrets for a stable signing key: RELEASE_KEYSTORE_BASE64 (base64 of the .jks),
-      # RELEASE_KEYSTORE_PASSWORD, RELEASE_KEY_ALIAS, RELEASE_KEY_PASSWORD. Without them the APK is
-      # signed with a throw-away debug key, and each release has to be uninstalled before the next.
+      # The release key, from the secrets RELEASE_KEYSTORE_BASE64 (base64 of the .jks),
+      # RELEASE_KEYSTORE_PASSWORD, RELEASE_KEY_ALIAS and RELEASE_KEY_PASSWORD. A release signed with
+      # another key would not install over the one before, so nothing is published without it.
       - name: Signing key
         env:
           KEYSTORE_BASE64: ${{ secrets.RELEASE_KEYSTORE_BASE64 }}
         run: |
-          if [ -n "$KEYSTORE_BASE64" ]; then
-            echo "$KEYSTORE_BASE64" | base64 -d > "$RUNNER_TEMP/release.jks"
-            echo "CENTRAL_KEYSTORE=$RUNNER_TEMP/release.jks" >> "$GITHUB_ENV"
-          else
-            echo "::warning::No RELEASE_KEYSTORE_BASE64 secret: signing with a debug key."
+          if [ -z "$KEYSTORE_BASE64" ]; then
+            echo "::error::The secret RELEASE_KEYSTORE_BASE64 is not set: no release without the release key."
+            exit 1
           fi
+          echo "$KEYSTORE_BASE64" | base64 -d > "$RUNNER_TEMP/release.jks"
+          echo "CENTRAL_KEYSTORE=$RUNNER_TEMP/release.jks" >> "$GITHUB_ENV"
+
+      - name: Release notes
+        run: |
+          # The lines between "## <tag>" and the next "## " heading.
+          awk -v v="${TAG#v}" '
+            $0 == "## " v { on = 1; next }
+            on && /^## / { exit }
+            on { print }
+          ' CHANGELOG.md > release-notes.md
+          if [ ! -s release-notes.md ]; then
+            echo "::error::CHANGELOG.md has no section for ${TAG#v}"
+            exit 1
+          fi
+          cat release-notes.md
 
       - name: Build APK
         env:
@@ -72,9 +87,11 @@ jobs:
         uses: softprops/action-gh-release@v2
         with:
           tag_name: ${{ inputs.tag }}
-          name: Central ${{ inputs.tag }}
+          name: Widget Central ${{ inputs.tag }}
           prerelease: ${{ inputs.prerelease }}
-          generate_release_notes: true
+          body_path: release-notes.md
+          # An older tag with a higher number exists (0.1.0), so say which one is the latest.
+          make_latest: ${{ !inputs.prerelease }}
           files: |
             out/widget-central-${{ inputs.tag }}.apk
             out/widget-central-${{ inputs.tag }}.apk.sha256

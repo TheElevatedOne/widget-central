@@ -1,4 +1,4 @@
-package ovh.elevated.central
+package red.elevated.widgetcentral
 
 import kotlin.concurrent.thread
 import android.Manifest
@@ -241,7 +241,7 @@ class MainActivity : FlutterActivity() {
     }
 
     companion object {
-        const val CHANNEL = "ovh.elevated.central/config"
+        const val CHANNEL = "red.elevated.widgetcentral/config"
         const val EXTRA_PAGE = "page"
         private const val REQUEST_PERMISSION = 7
     }

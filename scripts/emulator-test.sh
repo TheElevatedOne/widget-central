@@ -3,7 +3,7 @@
 # Usage: scripts/emulator-test.sh install|setup|scenarios|shot NAME|reset
 set -euo pipefail
 
-PKG=ovh.elevated.central
+PKG=red.elevated.widgetcentral
 LISTENER="$PKG/$PKG.LiveUpdateService"
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 ADB="${ADB:-adb}"

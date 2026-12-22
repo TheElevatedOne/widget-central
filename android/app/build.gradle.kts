@@ -1,3 +1,5 @@
+import java.util.Properties
+
 plugins {
     id("com.android.application")
     // The Flutter Gradle Plugin must be applied after the Android and Kotlin Gradle plugins.
@@ -5,11 +7,11 @@ plugins {
 }
 
 android {
-    namespace = "ovh.elevated.central"
+    namespace = "red.elevated.widgetcentral"
     compileSdk = 36
 
     defaultConfig {
-        applicationId = "ovh.elevated.central"
+        applicationId = "red.elevated.widgetcentral"
         // RemoteViews sizing/tint APIs (setViewLayoutWidth, setColorStateList, ...) need 31.
         minSdk = 31
         targetSdk = 36
@@ -17,16 +19,23 @@ android {
         versionName = flutter.versionName
     }
 
-    // A real release key from the environment (CI secrets, see .github/workflows/release.yml), so
-    // releases can be installed over each other. Without it the debug key is used.
-    val releaseKeystore = System.getenv("CENTRAL_KEYSTORE")?.let(::file)?.takeIf { it.exists() }
+    // The release key: CENTRAL_KEYSTORE and its passwords (the GitHub build, see
+    // .github/workflows/release.yml), else the file ~/.android/widget-central/release.properties
+    // (storeFile, storePassword, keyAlias, keyPassword) on a developer's machine. Releases signed
+    // with it install over each other. Without either the release is signed with this machine's
+    // debug key.
+    val keyFile = File(System.getProperty("user.home"), ".android/widget-central/release.properties")
+    val keyProps = Properties().apply { if (keyFile.isFile) keyFile.inputStream().use { load(it) } }
+    fun key(env: String, prop: String): String? =
+        System.getenv(env)?.takeIf { it.isNotBlank() } ?: keyProps.getProperty(prop)?.takeIf { it.isNotBlank() }
+    val releaseKeystore = key("CENTRAL_KEYSTORE", "storeFile")?.let { file(it) }?.takeIf { it.exists() }
     signingConfigs {
         if (releaseKeystore != null) {
             create("release") {
                 storeFile = releaseKeystore
-                storePassword = System.getenv("CENTRAL_KEYSTORE_PASSWORD")
-                keyAlias = System.getenv("CENTRAL_KEY_ALIAS")
-                keyPassword = System.getenv("CENTRAL_KEY_PASSWORD")
+                storePassword = key("CENTRAL_KEYSTORE_PASSWORD", "storePassword")
+                keyAlias = key("CENTRAL_KEY_ALIAS", "keyAlias")
+                keyPassword = key("CENTRAL_KEY_PASSWORD", "keyPassword") ?: key("CENTRAL_KEYSTORE_PASSWORD", "storePassword")
             }
         }
     }

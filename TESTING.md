@@ -19,8 +19,8 @@ Use either of these:
 
 - In Android Studio, select the `main.dart` run configuration and press **Run ▶**, or run `flutter run`. The configuration app opens.
 - Or from a terminal: `./scripts/emulator-test.sh install`. This builds a release APK and runs `adb install -r`.
-- Or without building: drag **`dist/widget-central.apk`** onto the emulator window, or run `adb install -r dist/widget-central.apk`.
-  This is a prebuilt release APK of this commit (signed with the debug key).
+- Or without building: download the APK of the latest [release](../../releases), then drag it onto the
+  emulator window or run `adb install -r widget-central-<version>.apk`.
 
 ## 3. Grant access and add the widget
 
@@ -58,14 +58,14 @@ between them so you can look at the widget. `./scripts/emulator-test.sh shot NAM
 | 12 | Weather: `adb emu geo fix 17.1077 48.1486` then the ↻ button | Location name `Bratislava, SK` (geocoder), temperature, feels-like, rain/cloud/humidity/wind/gusts/direction |
 | 13 | Eye button | Clock/Date/Music/Weather disappear and keep their space. Only the eye stays, at 50 % opacity and exactly where it was. Tap again → back |
 | 14 | Pencil button | The app opens. Change radius/stroke/colours/sizes → preview and widget update immediately |
-| 14b | Any button on the widget | A short vibration (`adb shell dumpsys vibrator_manager` lists it with `ovh.elevated.central`) |
+| 14b | Any button on the widget | A short vibration (`adb shell dumpsys vibrator_manager` lists it with `red.elevated.widgetcentral`) |
 | 15 | Change wallpaper (accent from wallpaper on) | All accent colours follow the new wallpaper |
 | 16 | Resize the widget | Everything scales together and keeps the proportions |
 | 17 | Rotate to landscape | Re-scales to the landscape size |
 | 18 | Taps: clock panel, date, alarm, weather | Clock app, calendar app (or the default), clock app, AccuWeather if installed, otherwise the app's Weather page |
 | 18b | **Taps and vibration → Date → An app I choose**, then **Nothing** | The date opens that app; with Nothing the tap does nothing |
 | 19 | Revoke notification access and repeat 2 / 6 | `ClockService` takes over (silent *Live clock* notification): the clock still ticks and battery/volume still update. The music panel says "Tap to enable music (notification access)" and opens the app's Access tab |
-| 20 | Without notification access: `adb shell dumpsys activity services ovh.elevated.central` | `ClockService` is listed with `isForeground=true`. With access granted only `LiveUpdateService` is listed |
+| 20 | Without notification access: `adb shell dumpsys activity services red.elevated.widgetcentral` | `ClockService` is listed with `isForeground=true`. With access granted only `LiveUpdateService` is listed |
 | 21 | App: every page | The preset's globals keep their defaults (panel background `#C1000000`, lines `#35FFFFFF`, corner radius 40, border width 6, clock size 100, date size 45). A changed row gets an arrow that puts its default back; **⋮ → Reset everything** restores all |
 | 21b | **Status modules → Modules and their order** | Switch modules on and off and drag them; the picture above and the widget follow. A thirteenth is refused |
 | 22 | Reboot the emulator (`adb reboot`) | After unlocking, the clock ticks again without opening the app |

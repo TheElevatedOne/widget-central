@@ -1,4 +1,4 @@
-package ovh.elevated.central
+package red.elevated.widgetcentral
 
 import android.content.Context
 import android.graphics.Bitmap
@@ -105,6 +105,26 @@ class RenderTest {
             assertTrue("$kind fits", bmp.width <= size.first && bmp.height <= size.second)
             File(dir, "picker_${kind.name.lowercase()}.png").outputStream().use { bmp.compress(Bitmap.CompressFormat.PNG, 100, it) }
         }
+    }
+
+    /** The 512 px icon of the store listing: the launcher icon on a rounded square. */
+    @Test
+    fun storeIcon() {
+        val size = 512
+        val bmp = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888)
+        val c = android.graphics.Canvas(bmp)
+        val paint = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply { color = context.getColor(R.color.launcher_bg) }
+        c.drawRoundRect(0f, 0f, size.toFloat(), size.toFloat(), size * 0.22f, size * 0.22f, paint)
+        // An adaptive icon shows the middle 72 of the 108 units of its foreground.
+        val full = size * 108 / 72
+        val off = (size - full) / 2
+        context.getDrawable(R.drawable.ic_launcher_fg)!!.apply {
+            setBounds(off, off, off + full, off + full)
+            draw(c)
+        }
+        File("build/previews").apply { mkdirs() }.resolve("store_icon.png").outputStream().use { bmp.compress(Bitmap.CompressFormat.PNG, 100, it) }
+        assertTrue(android.graphics.Color.alpha(bmp.getPixel(0, 0)) == 0)
+        assertTrue(android.graphics.Color.alpha(bmp.getPixel(size / 2, 40)) == 255)
     }
 
     @Test

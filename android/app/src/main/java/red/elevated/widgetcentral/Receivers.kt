@@ -1,4 +1,4 @@
-package ovh.elevated.central
+package red.elevated.widgetcentral
 
 import android.os.Vibrator
 import android.os.VibrationEffect
@@ -86,11 +86,11 @@ class ActionReceiver : BroadcastReceiver() {
     }
 
     companion object {
-        const val ACTION_PLAY_PAUSE = "ovh.elevated.central.PLAY_PAUSE"
-        const val ACTION_NEXT = "ovh.elevated.central.NEXT"
-        const val ACTION_PREVIOUS = "ovh.elevated.central.PREVIOUS"
-        const val ACTION_REFRESH = "ovh.elevated.central.REFRESH"
-        const val ACTION_TOGGLE_PANELS = "ovh.elevated.central.TOGGLE_PANELS"
+        const val ACTION_PLAY_PAUSE = "red.elevated.widgetcentral.PLAY_PAUSE"
+        const val ACTION_NEXT = "red.elevated.widgetcentral.NEXT"
+        const val ACTION_PREVIOUS = "red.elevated.widgetcentral.PREVIOUS"
+        const val ACTION_REFRESH = "red.elevated.widgetcentral.REFRESH"
+        const val ACTION_TOGGLE_PANELS = "red.elevated.widgetcentral.TOGGLE_PANELS"
     }
 }
 
