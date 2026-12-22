@@ -1,5 +1,10 @@
 package ovh.elevated.central
 
+import android.widget.RemoteViews
+import android.view.View
+import android.util.TypedValue
+import android.content.Intent
+import android.app.PendingIntent
 import android.appwidget.AppWidgetManager
 import android.appwidget.AppWidgetProvider
 import android.content.ComponentName
@@ -8,12 +13,13 @@ import android.content.res.Configuration
 import android.os.Bundle
 import android.util.Log
 
-enum class WidgetKind(val layout: Int, val panels: Set<Panel>, val provider: Class<out AppWidgetProvider>) {
-    CENTRAL(R.layout.widget_central, Panel.entries.toSet(), CentralWidget::class.java),
-    CLOCK(R.layout.widget_clock, setOf(Panel.CLOCK), ClockWidget::class.java),
-    DATE(R.layout.widget_date, setOf(Panel.DATE), DateWidget::class.java),
-    MUSIC(R.layout.widget_music, setOf(Panel.MUSIC), MusicWidget::class.java),
-    WEATHER(R.layout.widget_weather, setOf(Panel.WEATHER), WeatherWidget::class.java),
+/** The widgets of the app: the one that does everything, and each panel on its own. */
+enum class WidgetKind(val panel: Panel?, val provider: Class<out AppWidgetProvider>) {
+    CENTRAL(null, CentralWidget::class.java),
+    CLOCK(Panel.CLOCK, ClockWidget::class.java),
+    DATE(Panel.DATE, DateWidget::class.java),
+    MUSIC(Panel.MUSIC, MusicWidget::class.java),
+    WEATHER(Panel.WEATHER, WeatherWidget::class.java),
 }
 
 abstract class BaseWidget(private val kind: WidgetKind) : AppWidgetProvider() {
@@ -63,17 +69,17 @@ object Widgets {
     fun hasClock(context: Context) = CLOCK_KINDS.any { ids(context, it).isNotEmpty() }
 
     /**
-     * Last structure key sent with a full update, per widget id. While the key stays the same
-     * only a light partial update is sent (no bitmaps). Lost on process death, which simply
-     * means the next update is a full one.
+     * What the last full update of a widget was drawn from. While it stays the same only the layers
+     * that change often are sent again. Lost on process death, which simply means the next update
+     * is a full one.
      */
     private val lastKey = HashMap<Int, List<Any?>>()
 
-    /** Last input per widget id, reused by the clock ticks (size, scale and theme). */
+    /** Last input per widget id, reused by the ticks (size and settings). */
     private val lastInput = HashMap<Int, RenderInput>()
 
-    /** Date text last sent per widget id; the date part is only re-sent when it changes. */
-    private val lastDate = HashMap<Int, String>()
+    /** The minute whose hour and minute digits a widget shows; they are sent again when it changes. */
+    private val lastMinute = HashMap<Int, Long>()
 
     /** Updates every widget; full updates only where something structural changed. */
     fun updateAll(context: Context, forceFull: Boolean = false) {
@@ -93,17 +99,18 @@ object Widgets {
         val manager = AppWidgetManager.getInstance(context)
         for (id in ids) {
             try {
-                val (w, h) = sizePx(context, manager, id, kind)
-                val input = RenderInput(kind, w, h, snap.theme, snap.state, snap.weather, snap.loc, snap.mediaAccess)
-                val key = structureKey(input, snap.weatherJson)
+                val (w, h) = sizePx(context, manager, id)
+                val input = RenderInput(kind, w, h, snap.cfg, snap.state, snap.weather, snap.loc, snap.mediaAccess)
                 val renderer = WidgetRenderer(context, input)
+                val key = renderer.structureKey(snap.weatherJson)
                 if (forceFull || lastKey[id] != key) {
-                    manager.updateAppWidget(id, renderer.build())
+                    manager.updateAppWidget(id, full(context, renderer.scene(), snap.cfg))
                     lastKey[id] = key
-                    lastDate[id] = dateKey(input.now)
                 } else {
-                    manager.partiallyUpdateAppWidget(id, renderer.buildDynamic())
+                    val layers = renderer.layers(Slot.CLOCK_HM, Slot.CLOCK_SS, Slot.STATS, Slot.PROGRESS)
+                    if (layers.isNotEmpty()) manager.partiallyUpdateAppWidget(id, partial(context, layers))
                 }
+                lastMinute[id] = input.now / 60_000
                 lastInput[id] = input
             } catch (e: Exception) {
                 lastKey.remove(id)
@@ -113,18 +120,76 @@ object Widgets {
         }
     }
 
-    /** Everything a full update depends on that [WidgetRenderer.buildDynamic] does not set. */
-    private fun structureKey(input: RenderInput, weatherJson: String?): List<Any?> {
-        val m = input.state.media
-        return listOf(
-            input.kind, input.widthPx, input.heightPx, input.theme, input.mediaAccess,
-            input.state.nextAlarm, weatherJson, input.locationName,
-            m.stopped, m.title, m.artist, m.album, m.packageName, m.art?.width, m.art?.height,
+    private val HOT = intArrayOf(
+        R.id.hot_0, R.id.hot_1, R.id.hot_2, R.id.hot_3, R.id.hot_4, R.id.hot_5, R.id.hot_6, R.id.hot_7,
+        R.id.hot_8, R.id.hot_9, R.id.hot_10, R.id.hot_11, R.id.hot_12, R.id.hot_13, R.id.hot_14, R.id.hot_15,
+    )
+
+    private const val PX = TypedValue.COMPLEX_UNIT_PX
+
+    private fun place(rv: RemoteViews, id: Int, x: Int, y: Int, w: Int, h: Int) {
+        rv.setViewVisibility(id, View.VISIBLE)
+        rv.setViewLayoutWidth(id, w.toFloat(), PX)
+        rv.setViewLayoutHeight(id, h.toFloat(), PX)
+        rv.setViewLayoutMargin(id, RemoteViews.MARGIN_LEFT, x.toFloat(), PX)
+        rv.setViewLayoutMargin(id, RemoteViews.MARGIN_TOP, y.toFloat(), PX)
+    }
+
+    /** Everything: where each picture and each tap area is, and the pictures. */
+    fun full(context: Context, scene: Scene, cfg: Config): RemoteViews {
+        val rv = RemoteViews(context.packageName, R.layout.widget_canvas)
+        rv.setViewLayoutWidth(R.id.stage, scene.width.toFloat(), PX)
+        rv.setViewLayoutHeight(R.id.stage, scene.height.toFloat(), PX)
+        for (slot in Slot.entries) {
+            val l = scene.layers.firstOrNull { it.slot == slot }
+            if (l == null) {
+                rv.setViewVisibility(slot.id, View.GONE)
+                continue
+            }
+            place(rv, slot.id, l.x, l.y, l.bitmap.width, l.bitmap.height)
+            rv.setImageViewBitmap(slot.id, l.bitmap)
+        }
+        HOT.forEachIndexed { i, id ->
+            val h = scene.hotspots.getOrNull(i)
+            if (h == null) {
+                rv.setViewVisibility(id, View.GONE)
+                return@forEachIndexed
+            }
+            place(rv, id, h.x, h.y, h.width, h.height)
+            rv.setContentDescription(id, h.label)
+            rv.setOnClickPendingIntent(id, pending(context, h.tap, cfg))
+        }
+        return rv
+    }
+
+    /** Only new pictures for layers that keep their place. */
+    private fun partial(context: Context, layers: List<Layer>): RemoteViews {
+        val rv = RemoteViews(context.packageName, R.layout.widget_canvas)
+        for (l in layers) rv.setImageViewBitmap(l.slot.id, l.bitmap)
+        return rv
+    }
+
+    private const val PI_FLAGS = PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
+
+    private fun pending(context: Context, tap: Tap, cfg: Config): PendingIntent = when (tap) {
+        is Tap.Send -> PendingIntent.getBroadcast(
+            context, tap.action.hashCode(),
+            Intent(tap.action).setComponent(ComponentName(context, ActionReceiver::class.java)), PI_FLAGS,
         )
+        is Tap.Open -> {
+            val target = tap.intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            // A tap that opens an app is handled by Android itself, so nothing of ours runs and
+            // nothing could vibrate. With vibration on, the tap goes through an invisible activity.
+            val viaTap = cfg.str(S.HAPTICS) != "off" && cfg.bool(S.HAPTICS_PANELS)
+            val intent = if (!viaTap) target else Intent(context, TapActivity::class.java)
+                .putExtra(TapActivity.EXTRA_TARGET, target)
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_NO_ANIMATION)
+            PendingIntent.getActivity(context, tap.code + if (viaTap) 100 else 0, intent, PI_FLAGS)
+        }
     }
 
     private class Snapshot(
-        val theme: Theme,
+        val cfg: Config,
         val state: DeviceState,
         val weatherJson: String?,
         val weather: WeatherNow?,
@@ -134,9 +199,10 @@ object Widgets {
         companion object {
             fun read(context: Context): Snapshot {
                 val json = WeatherStore.json(context)
+                val cfg = Prefs(context).config()
                 return Snapshot(
-                    theme = Theme.from(Prefs(context)),
-                    state = DeviceStateReader.read(context),
+                    cfg = cfg,
+                    state = DeviceStateReader.read(context, cfg),
                     weatherJson = json,
                     weather = json?.let(WeatherNow::parse),
                     loc = WeatherStore.locationName(context),
@@ -146,57 +212,51 @@ object Widgets {
         }
     }
 
-    /** Renders [kind] at [w] x [h] px with the current settings and device state (configuration app preview). */
+    /** Draws [kind] into [w] x [h] px with the current settings and device state (configuration app preview). */
     fun preview(context: Context, kind: WidgetKind, w: Int, h: Int): android.graphics.Bitmap {
         val snap = Snapshot.read(context)
-        val input = RenderInput(kind, w.toFloat(), h.toFloat(), snap.theme, snap.state, snap.weather, snap.loc, snap.mediaAccess)
-        val view = WidgetRenderer(context, input).build().apply(context, android.widget.FrameLayout(context))
-        view.measure(
-            android.view.View.MeasureSpec.makeMeasureSpec(w, android.view.View.MeasureSpec.EXACTLY),
-            android.view.View.MeasureSpec.makeMeasureSpec(h, android.view.View.MeasureSpec.EXACTLY),
-        )
-        view.layout(0, 0, w, h)
-        val bmp = android.graphics.Bitmap.createBitmap(w.coerceAtLeast(1), h.coerceAtLeast(1), android.graphics.Bitmap.Config.ARGB_8888)
-        view.draw(android.graphics.Canvas(bmp))
-        return bmp
+        val input = RenderInput(kind, w.toFloat(), h.toFloat(), snap.cfg.with(S.FIT_MARGIN to 100), snap.state, snap.weather, snap.loc, snap.mediaAccess)
+        return WidgetRenderer(context, input).scene().toBitmap(w, h)
     }
 
     @Synchronized
     fun forget(ids: IntArray) = ids.forEach {
         lastKey.remove(it)
         lastInput.remove(it)
-        lastDate.remove(it)
+        lastMinute.remove(it)
     }
 
-    private fun dateKey(now: Long) = java.text.SimpleDateFormat("yyMMdd", java.util.Locale.US).format(java.util.Date(now))
-
     /**
-     * Redraws the clock digits of every widget showing them (light partial update with three small
-     * bitmaps; the date only when it changed). Widgets without a full layout from this process get
-     * a full update first.
+     * Redraws the clock digits of every widget showing them: the seconds every time, the hours and
+     * minutes when the minute changed. A new day or an hour with another number of digits changes
+     * the layout, and widgets without a full layout from this process have nothing to draw on:
+     * those get a full update.
      */
     @Synchronized
     fun tickClock(context: Context) {
         val manager = AppWidgetManager.getInstance(context)
         val now = System.currentTimeMillis()
-        val date = dateKey(now)
+        val minute = now / 60_000
         var needFull = false
         for (kind in CLOCK_KINDS) {
             for (id in ids(context, kind)) {
                 val last = lastInput[id]
-                if (last == null || id !in lastKey) {
+                val key = lastKey[id]
+                if (last == null || key == null) {
                     needFull = true
                     continue
                 }
-                val withDate = lastDate[id] != date
-                val input = RenderInput(
-                    last.kind, last.widthPx, last.heightPx, last.theme, last.state, last.weather,
-                    last.locationName, last.mediaAccess, now,
-                )
-                val views = WidgetRenderer.clockOnly(context, input, withDate) ?: continue
+                val input = RenderInput(last.kind, last.widthPx, last.heightPx, last.cfg, last.state, last.weather, last.locationName, last.mediaAccess, now)
+                val renderer = WidgetRenderer(context, input)
+                if (renderer.timeKey() !in key) {
+                    needFull = true
+                    continue
+                }
+                val layers = if (lastMinute[id] != minute) renderer.layers(Slot.CLOCK_HM, Slot.CLOCK_SS) else renderer.layers(Slot.CLOCK_SS)
+                if (layers.isEmpty()) continue
                 try {
-                    manager.partiallyUpdateAppWidget(id, views)
-                    if (withDate) lastDate[id] = date
+                    manager.partiallyUpdateAppWidget(id, partial(context, layers))
+                    lastMinute[id] = minute
                 } catch (e: Exception) {
                     Log.e(TAG, "Clock tick failed for widget $id", e)
                 }
@@ -205,34 +265,25 @@ object Widgets {
         if (needFull) updateAll(context, forceFull = true)
     }
 
-    /** Cheap 1 s update of the music position / progress bar only. */
+    /** Cheap 1 s update of the music position and progress bar only. */
     @Synchronized
     fun updateProgress(context: Context) {
         val manager = AppWidgetManager.getInstance(context)
-        val media = MediaReader.read(context)
-        val theme = Theme.from(Prefs(context))
+        var media: MediaState? = null
         for (kind in listOf(WidgetKind.CENTRAL, WidgetKind.MUSIC)) {
             for (id in ids(context, kind)) {
-                if (id !in lastKey) continue // no full layout sent by this process yet
-                val (w, h) = sizePx(context, manager, id, kind)
-                val state = PROGRESS_STATE.copy(media = media, nextAlarm = alarmHint(context))
-                val input = RenderInput(kind, w, h, theme, state, null, "")
-                manager.partiallyUpdateAppWidget(id, WidgetRenderer.progressOnly(context, input))
+                val last = lastInput[id] ?: continue // no full layout sent by this process yet
+                if (id !in lastKey) continue
+                val m = media ?: MediaReader.read(context, last.cfg).also { media = it }
+                val input = RenderInput(last.kind, last.widthPx, last.heightPx, last.cfg, last.state.copy(media = m), last.weather, last.locationName, last.mediaAccess)
+                val layers = WidgetRenderer(context, input).layers(Slot.PROGRESS)
+                if (layers.isNotEmpty()) manager.partiallyUpdateAppWidget(id, partial(context, layers))
             }
         }
     }
 
-    /** Only [DeviceState.nextAlarm] affects the scale (date panel width); the rest is unused here. */
-    private fun alarmHint(context: Context) =
-        context.getSystemService(android.app.AlarmManager::class.java).nextAlarmClock?.triggerTime
-
-    private val PROGRESS_STATE = DeviceState(
-        0, false, 0, 0, false, null, Formulas.BatteryTextColor.NORMAL,
-        0, 0, 0, Formulas.Ringer.NORMAL, null, MediaState.NONE,
-    )
-
     /** Widget size in px for the current orientation (portrait: min width x max height). */
-    private fun sizePx(context: Context, manager: AppWidgetManager, id: Int, kind: WidgetKind): Pair<Float, Float> {
+    private fun sizePx(context: Context, manager: AppWidgetManager, id: Int): Pair<Float, Float> {
         val o = manager.getAppWidgetOptions(id)
         val portrait = context.resources.configuration.orientation != Configuration.ORIENTATION_LANDSCAPE
         var wDp = o.getInt(if (portrait) AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH else AppWidgetManager.OPTION_APPWIDGET_MAX_WIDTH)

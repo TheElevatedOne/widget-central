@@ -1,7 +1,7 @@
 name: central
-description: "Configuration app for the Central home screen widget (a native port of the Kwgt Central KWGT preset)."
+description: "Widget Central: one home screen widget for clock, status, date, alarm, music and weather, and the app that configures it."
 publish_to: 'none'
-version: 0.1.0+2
+version: 0.2.0+3
 
 environment:
   sdk: ^3.13.5

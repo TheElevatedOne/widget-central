@@ -1,6 +1,23 @@
 import 'package:flutter/material.dart';
 
 import '../bridge.dart';
+import '../store.dart';
+
+/// [AccessPage] as a screen of its own.
+class AccessScreen extends StatelessWidget {
+  const AccessScreen({super.key, required this.store});
+
+  final Store store;
+
+  @override
+  Widget build(BuildContext context) => Scaffold(
+        appBar: AppBar(title: const Text('Access and background')),
+        body: ListenableBuilder(
+          listenable: store,
+          builder: (context, _) => AccessPage(bridge: store.bridge, status: store.status, onChanged: store.reload),
+        ),
+      );
+}
 
 /// Permissions and what keeps the widget running in the background.
 class AccessPage extends StatelessWidget {
@@ -43,7 +60,7 @@ class AccessPage extends StatelessWidget {
           key: const Key('perm_location'),
           icon: Icons.location_on_outlined,
           title: 'Location',
-          description: 'Weather for where you are. You can enter a manual location on the Weather tab instead.',
+          description: 'Weather for where you are. You can enter a manual location on the Weather page instead.',
           granted: s.location,
           action: 'Grant',
           onTap: () async {
@@ -97,7 +114,7 @@ class _ClockCard extends StatelessWidget {
           Icons.error_outline,
           status.widgetCount == 0 ? 'No widget on the home screen' : 'Clock is not running',
           status.widgetCount == 0
-              ? 'Add a Central widget; the clock starts with it.'
+              ? 'Add a widget; the clock starts with it.'
               : 'Grant notification access or unrestricted battery use below so it can run in the background.',
           false,
         ),

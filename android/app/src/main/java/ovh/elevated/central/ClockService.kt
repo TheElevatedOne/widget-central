@@ -32,9 +32,11 @@ class ClockService : Service() {
             startInForeground()
         } catch (e: Exception) {
             Log.w(TAG, "Could not enter the foreground", e)
+            starting = false
             stopSelf()
             return START_NOT_STICKY
         }
+        starting = false
         if (!shouldRun(this)) {
             stopSelf()
             return START_NOT_STICKY
@@ -87,6 +89,10 @@ class ClockService : Service() {
         var running = false
             private set
 
+        /** True from asking the system to start the service until it has entered the foreground. */
+        @Volatile
+        private var starting = false
+
         /** Needed while a widget exists and the notification listener is not bound. */
         fun shouldRun(context: Context) = !LiveUpdateService.connected && Widgets.hasAny(context)
 
@@ -98,12 +104,17 @@ class ClockService : Service() {
         fun ensure(context: Context) {
             val intent = Intent(context, ClockService::class.java)
             if (!shouldRun(context)) {
-                context.stopService(intent)
+                // Stopping a service that was asked to start but has not entered the foreground yet
+                // crashes the app ("did not then call startForeground"). It sees for itself in
+                // onStartCommand that it is not needed and stops.
+                if (!starting) context.stopService(intent)
                 return
             }
             try {
+                starting = true
                 context.startForegroundService(intent)
             } catch (e: Exception) {
+                starting = false
                 val notAllowed = e is ForegroundServiceStartNotAllowedException
                 Log.w(TAG, if (notAllowed) "Background start not allowed right now" else "Could not start", e)
             }

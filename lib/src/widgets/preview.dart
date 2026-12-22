@@ -61,28 +61,64 @@ class _WidgetPreviewState extends State<WidgetPreview> {
   @override
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
-    return LayoutBuilder(
-      builder: (context, constraints) {
-        final size = Size(constraints.maxWidth - 24, constraints.maxHeight - 24);
-        if (size != _size) {
-          _size = size;
-          WidgetsBinding.instance.addPostFrameCallback((_) => _render());
-        }
-        return Container(
-          decoration: BoxDecoration(
-            // A stand-in wallpaper, so the translucent panel background reads like on the home screen.
-            gradient: LinearGradient(
-              begin: Alignment.topLeft,
-              end: Alignment.bottomRight,
-              colors: [scheme.primaryContainer, const Color(0xFF15171C), scheme.tertiaryContainer],
+    return ValueListenableBuilder<int>(
+      valueListenable: previewBackdrop,
+      builder: (context, backdrop, _) => Padding(
+        padding: const EdgeInsets.fromLTRB(12, 4, 12, 4),
+        child: Material(
+          clipBehavior: Clip.antiAlias,
+          borderRadius: BorderRadius.circular(24),
+          child: InkWell(
+            // A tap changes what stands in for the wallpaper, to judge colours and transparency.
+            onTap: () => previewBackdrop.value = (backdrop + 1) % 3,
+            child: Ink(
+              decoration: BoxDecoration(gradient: _backdrop(scheme, backdrop)),
+              child: Stack(
+                children: [
+                  Positioned.fill(
+                    child: Padding(
+                      padding: const EdgeInsets.all(14),
+                      child: LayoutBuilder(
+                        builder: (context, constraints) {
+                          final size = Size(constraints.maxWidth, constraints.maxHeight);
+                          if (size != _size) {
+                            _size = size;
+                            WidgetsBinding.instance.addPostFrameCallback((_) => _render());
+                          }
+                          return _png == null
+                              ? const Center(child: CircularProgressIndicator())
+                              : Image.memory(_png!, gaplessPlayback: true, fit: BoxFit.contain, semanticLabel: 'Widget preview');
+                        },
+                      ),
+                    ),
+                  ),
+                  Positioned(
+                    right: 8,
+                    bottom: 6,
+                    child: Icon(Icons.wallpaper, size: 16, color: (backdrop == 1 ? Colors.black : Colors.white).withValues(alpha: 0.45)),
+                  ),
+                ],
+              ),
             ),
           ),
-          padding: const EdgeInsets.all(12),
-          child: _png == null
-              ? const Center(child: CircularProgressIndicator())
-              : Image.memory(_png!, gaplessPlayback: true, fit: BoxFit.contain, semanticLabel: 'Widget preview'),
-        );
-      },
+        ),
+      ),
     );
   }
+
+  /// What stands in for the wallpaper: 0 the accent's hue in mid tones, 1 light, 2 dark.
+  static Gradient _backdrop(ColorScheme scheme, int kind) {
+    final hue = HSLColor.fromColor(scheme.primary).hue;
+    Color c(double shift, double saturation, double lightness) =>
+        HSLColor.fromAHSL(1, (hue + shift) % 360, saturation, lightness).toColor();
+    final colors = switch (kind) {
+      1 => [c(0, 0.30, 0.86), c(40, 0.30, 0.74)],
+      2 => [c(0, 0.25, 0.14), c(40, 0.25, 0.06)],
+      _ => [c(0, 0.32, 0.46), c(40, 0.30, 0.28)],
+    };
+    return LinearGradient(begin: Alignment.topLeft, end: Alignment.bottomRight, colors: colors);
+  }
 }
+
+/// Which stand-in wallpaper the previews use; shared, so every page shows the same one.
+final previewBackdrop = ValueNotifier<int>(0);

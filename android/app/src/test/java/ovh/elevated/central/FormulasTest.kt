@@ -26,11 +26,28 @@ class FormulasTest {
 
     @Test
     fun batteryColour() {
-        assertEquals(Formulas.BatteryTextColor.DISCHARGING, Formulas.batteryTextColor(4000, -500_000, false))
-        assertEquals(Formulas.BatteryTextColor.FAST, Formulas.batteryTextColor(9000, 2_000_000, true))
-        assertEquals(Formulas.BatteryTextColor.NORMAL, Formulas.batteryTextColor(4000, 500_000, true))
-        // -0.04 W rounds to 0.0 in the preset, so it is not "red"
-        assertEquals(Formulas.BatteryTextColor.NORMAL, Formulas.batteryTextColor(4000, -10_000, false))
+        assertEquals(Formulas.BatteryTextColor.DISCHARGING, Formulas.batteryTextColor(false, -2.0, 15))
+        assertEquals(Formulas.BatteryTextColor.FAST, Formulas.batteryTextColor(true, 18.0, 15))
+        assertEquals(Formulas.BatteryTextColor.NORMAL, Formulas.batteryTextColor(true, 2.0, 15))
+        // A phone that reports no current cannot be told to charge fast
+        assertEquals(Formulas.BatteryTextColor.NORMAL, Formulas.batteryTextColor(true, null, 15))
+        assertEquals(Formulas.BatteryTextColor.FAST, Formulas.batteryTextColor(true, 18.0, 18))
+    }
+
+    @Test
+    fun readouts() {
+        assertEquals("+2450mA", Formulas.current(2450))
+        assertEquals("-380mA", Formulas.current(-380))
+        assertEquals("--", Formulas.current(null))
+        assertEquals("9.8W", Formulas.power(-9.84))
+        assertEquals("4.35V", Formulas.voltage(4352))
+        assertEquals("31°C", Formulas.temperature(312, false))
+        assertEquals("88°F", Formulas.temperature(312, true))
+        assertEquals("128G", Formulas.storage(128L * 1_073_741_824))
+        assertEquals("9.4G", Formulas.storage((9.4 * 1_073_741_824).toLong()))
+        assertEquals("512M", Formulas.storage(512L * 1_048_576))
+        assertEquals(Formulas.AlarmUrgency.SHORT, Formulas.alarmUrgency(7 * 3_600_000L))
+        assertEquals(Formulas.AlarmUrgency.RESTED, Formulas.alarmUrgency(7 * 3_600_000L, okHours = 7, shortHours = 5))
     }
 
     @Test

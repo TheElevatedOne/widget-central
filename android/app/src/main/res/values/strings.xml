@@ -1,17 +1,17 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="app_name">Central</string>
+    <string name="app_name">Widget Central</string>
     <string name="loading">Loading…</string>
 
-    <string name="widget_central">Central (all panels)</string>
-    <string name="widget_central_desc">Clock, date/alarm, music, weather and quick buttons</string>
-    <string name="widget_clock">Central – Clock</string>
+    <string name="widget_central">Widget Central</string>
+    <string name="widget_central_desc">Everything in one widget: clock, status, date, alarm, music, weather, buttons</string>
+    <string name="widget_clock">Clock and status</string>
     <string name="widget_clock_desc">Clock with brightness, uptime, battery and volumes</string>
-    <string name="widget_date">Central – Date &amp; alarm</string>
+    <string name="widget_date">Date and alarm</string>
     <string name="widget_date_desc">Date and next alarm</string>
-    <string name="widget_music">Central – Music</string>
+    <string name="widget_music">Music</string>
     <string name="widget_music_desc">Now playing with controls</string>
-    <string name="widget_weather">Central – Weather</string>
+    <string name="widget_weather">Weather</string>
     <string name="widget_weather_desc">Current weather from Open-Meteo</string>
 
     <string name="no_music">No Music Playing</string>
@@ -30,8 +30,8 @@
     <string name="clock_channel">Live clock</string>
     <string name="clock_channel_desc">Shown while the widget clock is kept ticking without notification access. You can turn this notification off.</string>
     <string name="clock_notification">Widget clock running</string>
-    <string name="clock_notification_text">Grant notification access in Central to hide this.</string>
+    <string name="clock_notification_text">Grant notification access in Widget Central to hide this.</string>
 
-    <string name="listener_label">Central widget live updates</string>
+    <string name="listener_label">Widget Central live updates</string>
 
 </resources>

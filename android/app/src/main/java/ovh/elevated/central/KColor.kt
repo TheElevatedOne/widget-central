@@ -1,5 +1,6 @@
 package ovh.elevated.central
 
+import kotlin.math.max
 import android.graphics.Color
 
 /**
@@ -13,6 +14,9 @@ object KColor {
 
     /** `ce(color, lum, value)`: set HSV value (brightness) to value%. */
     fun lum(color: Int, value: Int): Int = editHsv(color) { it[2] = value / 100f }
+
+    /** Raises the HSV value (brightness) to at least [percent]; brighter colours stay as they are. */
+    fun atLeastLum(color: Int, percent: Int): Int = editHsv(color) { it[2] = max(it[2], percent / 100f) }
 
     /** `ce(c1, c2, amount)`: mix c1 towards c2 by amount%. */
     fun mix(c1: Int, c2: Int, amount: Int): Int {

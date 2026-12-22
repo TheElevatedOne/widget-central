@@ -65,8 +65,8 @@ jobs:
           # The version name comes from the tag; the version code from pubspec.yaml.
           flutter build apk --release --build-name "${TAG#v}"
           mkdir -p out
-          cp build/app/outputs/flutter-apk/app-release.apk "out/central-$TAG.apk"
-          (cd out && sha256sum "central-$TAG.apk" > "central-$TAG.apk.sha256")
+          cp build/app/outputs/flutter-apk/app-release.apk "out/widget-central-$TAG.apk"
+          (cd out && sha256sum "widget-central-$TAG.apk" > "widget-central-$TAG.apk.sha256")
 
       - name: Publish release
         uses: softprops/action-gh-release@v2
@@ -76,5 +76,5 @@ jobs:
           prerelease: ${{ inputs.prerelease }}
           generate_release_notes: true
           files: |
-            out/central-${{ inputs.tag }}.apk
-            out/central-${{ inputs.tag }}.apk.sha256
+            out/widget-central-${{ inputs.tag }}.apk
+            out/widget-central-${{ inputs.tag }}.apk.sha256

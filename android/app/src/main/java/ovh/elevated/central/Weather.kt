@@ -44,9 +44,27 @@ data class WeatherNow(
     val windDirection: Double,
     val windDirectionText: String,
     val gusts: String,
+    val pressure: Double? = null,
+    val uv: Double? = null,
+    val visibilityMeters: Double? = null,
+    val dewPoint: Double? = null,
+    /** Unit labels of the request that fetched these numbers. */
+    val tempUnit: String = "°C",
+    val windUnit: String = "km/h",
+    val rainUnit: String = "mm",
 ) {
-    val tempText get() = "${temperature.roundToInt()}°C"
-    val apparentText get() = "(${apparent.roundToInt()}°C)"
+    val tempText get() = "${temperature.roundToInt()}$tempUnit"
+    val apparentText get() = "(${apparent.roundToInt()}$tempUnit)"
+    val dewPointText get() = dewPoint?.let { "${it.roundToInt()}$tempUnit" }
+    val pressureText get() = pressure?.let { "${it.roundToInt()} hPa" }
+    val uvText get() = uv?.let { "UV ${String.format(Locale.US, "%.1f", it)}" }
+    val visibilityText get() = visibilityMeters?.let { m ->
+        when {
+            rainUnit != "mm" -> "${String.format(Locale.US, "%.1f", m / 1609.344)} mi"
+            m >= 10_000 -> "${(m / 1000).roundToInt()} km"
+            else -> "${String.format(Locale.US, "%.1f", m / 1000)} km"
+        }
+    }
 
     companion object {
         /** Values are printed exactly as the API returns them, like Kustom's `tc(json, ...)`. */
@@ -64,8 +82,30 @@ data class WeatherNow(
                 windDirection = o.getDouble("wind_direction_10m"),
                 windDirectionText = o.getString("wind_direction_10m"),
                 gusts = o.getString("wind_gusts_10m"),
+                pressure = num(o, "surface_pressure"),
+                uv = num(o, "uv_index"),
+                visibilityMeters = num(o, "visibility")?.let { if (unit(o, "visibility") == "ft") it * 0.3048 else it },
+                dewPoint = num(o, "dew_point_2m"),
+                tempUnit = unit(o, "temperature_2m") ?: "°C",
+                windUnit = when (val w = unit(o, "wind_speed_10m")) {
+                    null -> "km/h"
+                    "mp/h" -> "mph"
+                    else -> w
+                },
+                rainUnit = when (val r = unit(o, "precipitation")) {
+                    null -> "mm"
+                    "inch" -> "in"
+                    else -> r
+                },
             )
         }.getOrNull()
+
+        private fun num(o: JSONObject, key: String): Double? = if (o.isNull(key)) null else o.optDouble(key).takeIf { !it.isNaN() }
+
+        /** The `current_units` of the response, kept under [UNITS] by [WeatherRepository]. */
+        private fun unit(o: JSONObject, key: String): String? = o.optJSONObject(UNITS)?.optString(key)?.takeIf { it.isNotEmpty() }
+
+        const val UNITS = "_units"
     }
 }
 
@@ -91,11 +131,15 @@ object WeatherStore {
 object WeatherRepository {
     private const val TAG = "Weather"
 
-    /** Same query as the preset's `wJSON` flow. */
-    fun url(lat: Double, lon: Double): String =
+    /** The query of the preset's `wJSON` flow, plus pressure, UV, visibility, dew point and the chosen units. */
+    fun url(lat: Double, lon: Double, cfg: Config = Config.DEFAULT): String =
         "https://api.open-meteo.com/v1/forecast?latitude=" + fmt(lat) + "&longitude=" + fmt(lon) +
             "&current=temperature_2m,relative_humidity_2m,apparent_temperature,is_day,precipitation," +
-            "weather_code,cloud_cover,wind_speed_10m,wind_direction_10m,wind_gusts_10m" +
+            "weather_code,cloud_cover,wind_speed_10m,wind_direction_10m,wind_gusts_10m," +
+            "surface_pressure,uv_index,visibility,dew_point_2m" +
+            (if (cfg.str(S.WX_TEMP_UNIT) == "f") "&temperature_unit=fahrenheit" else "") +
+            (cfg.str(S.WX_WIND_UNIT).let { if (it == "kmh") "" else "&wind_speed_unit=$it" }) +
+            (if (cfg.str(S.WX_RAIN_UNIT) == "inch") "&precipitation_unit=inch" else "") +
             "&timezone=auto&forecast_days=1"
 
     private fun fmt(v: Double) = String.format(Locale.US, "%.4f", v)
@@ -123,7 +167,7 @@ object WeatherRepository {
         }
         if (name.isEmpty()) name = String.format(Locale.US, "%.2f, %.2f", lat, lon)
         try {
-            val conn = URL(url(lat, lon)).openConnection() as HttpURLConnection
+            val conn = URL(url(lat, lon, prefs.config())).openConnection() as HttpURLConnection
             conn.connectTimeout = 15_000
             conn.readTimeout = 15_000
             if (conn.responseCode != HttpURLConnection.HTTP_OK) {
@@ -131,8 +175,10 @@ object WeatherRepository {
                 return@withContext Result.NETWORK_ERROR
             }
             val body = conn.inputStream.bufferedReader().use { it.readText() }
-            val current = JSONObject(body).getJSONObject("current").toString()
-            WeatherStore.save(context, current, name)
+            val root = JSONObject(body)
+            val current = root.getJSONObject("current")
+            root.optJSONObject("current_units")?.let { current.put(WeatherNow.UNITS, it) }
+            WeatherStore.save(context, current.toString(), name)
             Result.OK
         } catch (e: Exception) {
             Log.w(TAG, "Weather request failed", e)
@@ -199,13 +245,17 @@ class WeatherWorker(context: Context, params: WorkerParameters) : CoroutineWorke
             .setRequiredNetworkType(NetworkType.CONNECTED)
             .build()
 
-        // The preset refreshed on a "every 15 minutes" cron; 15 min is also WorkManager's minimum.
-        fun schedule(context: Context) {
-            val req = PeriodicWorkRequestBuilder<WeatherWorker>(15, TimeUnit.MINUTES)
+        /**
+         * The preset refreshed every 15 minutes, which is also WorkManager's minimum. [replace] is
+         * for a changed interval; otherwise a running schedule is left alone.
+         */
+        fun schedule(context: Context, replace: Boolean = false) {
+            val minutes = (Prefs(context).value(S.WX_INTERVAL) as String).toLongOrNull()?.coerceAtLeast(15) ?: 15
+            val req = PeriodicWorkRequestBuilder<WeatherWorker>(minutes, TimeUnit.MINUTES)
                 .setConstraints(constraints)
                 .build()
-            WorkManager.getInstance(context)
-                .enqueueUniquePeriodicWork(PERIODIC, ExistingPeriodicWorkPolicy.KEEP, req)
+            val policy = if (replace) ExistingPeriodicWorkPolicy.UPDATE else ExistingPeriodicWorkPolicy.KEEP
+            WorkManager.getInstance(context).enqueueUniquePeriodicWork(PERIODIC, policy, req)
         }
 
         fun refreshNow(context: Context) {

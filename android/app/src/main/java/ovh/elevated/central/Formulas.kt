@@ -38,21 +38,44 @@ object Formulas {
     enum class BatteryTextColor { DISCHARGING, FAST, NORMAL }
 
     /**
-     * `if(mu(round,(bi(volt)*bi(current))/1000000,1)<0, red, if(bi(fast)=1, green, white))`.
-     * [currentMicroAmps] uses the sign convention of BatteryManager.BATTERY_PROPERTY_CURRENT_NOW.
+     * The preset: `if(watts < 0, red, if(bi(fast)=1, green, white))`. Android has no public "fast
+     * charging" flag, so charging with at least [fastWatts] counts as fast.
      */
-    fun batteryTextColor(voltageMilliVolts: Int, currentMicroAmps: Long, charging: Boolean): BatteryTextColor {
-        val watts = voltageMilliVolts / 1000.0 * currentMicroAmps / 1_000_000.0
-        val rounded = (watts * 10).roundToLong() / 10.0
+    fun batteryTextColor(charging: Boolean, watts: Double?, fastWatts: Int): BatteryTextColor = when {
+        !charging -> BatteryTextColor.DISCHARGING
+        watts != null && watts >= fastWatts -> BatteryTextColor.FAST
+        else -> BatteryTextColor.NORMAL
+    }
+
+    /** "+2450mA" while charging, "-380mA" while discharging. */
+    fun current(milliAmps: Int?): String = when {
+        milliAmps == null -> "--"
+        milliAmps > 0 -> "+${milliAmps}mA"
+        else -> "${milliAmps}mA"
+    }
+
+    fun power(watts: Double?): String = if (watts == null) "--" else "${round1(kotlin.math.abs(watts))}W"
+
+    fun voltage(milliVolts: Int): String =
+        if (milliVolts <= 0) "--" else String.format(java.util.Locale.US, "%.2fV", milliVolts / 1000.0)
+
+    fun temperature(tenthsCelsius: Int, fahrenheit: Boolean): String {
+        val c = tenthsCelsius / 10.0
+        return if (fahrenheit) "${(c * 9 / 5 + 32).roundToInt()}°F" else "${c.roundToInt()}°C"
+    }
+
+    /** Free storage: "128G", "9.4G", "512M". */
+    fun storage(bytes: Long): String {
+        val gb = bytes / 1_073_741_824.0
         return when {
-            rounded < 0 -> BatteryTextColor.DISCHARGING
-            charging && watts >= FAST_CHARGE_WATTS -> BatteryTextColor.FAST
-            else -> BatteryTextColor.NORMAL
+            gb >= 10 -> "${gb.roundToInt()}G"
+            gb >= 1 -> "${round1(gb)}G"
+            else -> "${(bytes / 1_048_576.0).roundToInt()}M"
         }
     }
 
-    /** Android has no public "fast charging" flag; treat >= 15 W of charge power as fast. */
-    const val FAST_CHARGE_WATTS = 15.0
+    /** Time until the alarm: "45m", "7.5h", "2.1d". */
+    fun until(millis: Long): String = uptime((millis / 1000).coerceAtLeast(0))
 
     /** Battery icon resource for the level / charging state (exact thresholds of the preset). */
     fun batteryIcon(level: Int, charging: Boolean): Int {
@@ -163,13 +186,13 @@ object Formulas {
 
     /**
      * Alarm colour rule: `tf(si(alarmd), H)` is the number of whole hours until the alarm.
-     * >= 8 h -> accent, >= 6 h -> orange mix, otherwise red mix.
+     * The preset: >= 8 h -> accent, >= 6 h -> orange mix, otherwise red mix.
      */
-    fun alarmUrgency(millisUntilAlarm: Long): AlarmUrgency {
+    fun alarmUrgency(millisUntilAlarm: Long, okHours: Int = 8, shortHours: Int = 6): AlarmUrgency {
         val hours = millisUntilAlarm / 3_600_000
         return when {
-            hours >= 8 -> AlarmUrgency.RESTED
-            hours >= 6 -> AlarmUrgency.SHORT
+            hours >= okHours -> AlarmUrgency.RESTED
+            hours >= shortHours -> AlarmUrgency.SHORT
             else -> AlarmUrgency.VERY_SHORT
         }
     }

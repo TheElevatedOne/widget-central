@@ -3,10 +3,33 @@ import 'dart:async';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 
-/// Type of a widget setting, as declared natively in `Prefs.kt`.
-enum SettingType { bool, int, color, number, text }
+/// Type of a widget setting, as declared natively in `Settings.kt`.
+///
+/// [choice] stores one of the setting's choices; [order] the enabled choices in their order, comma
+/// separated; [action] what a tap does (`default`, `none`, `settings` or `app:` and a package); [apps]
+/// package names, comma separated.
+enum SettingType { bool, int, color, number, text, choice, order, action, apps }
 
-/// One editable setting with its current value and the preset's default.
+const _types = {
+  'BOOL': SettingType.bool,
+  'INT': SettingType.int,
+  'COLOR': SettingType.color,
+  'NUMBER': SettingType.number,
+  'TEXT': SettingType.text,
+  'ENUM': SettingType.choice,
+  'ORDER': SettingType.order,
+  'ACTION': SettingType.action,
+  'APPS': SettingType.apps,
+};
+
+@immutable
+class Choice {
+  const Choice(this.value, this.label);
+  final String value;
+  final String label;
+}
+
+/// One editable setting: its value, its default and how the native side wants it shown.
 @immutable
 class Setting {
   const Setting({
@@ -16,15 +39,38 @@ class Setting {
     required this.value,
     this.min,
     this.max,
+    this.cat = '',
+    this.section = '',
+    this.title = '',
+    this.summary = '',
+    this.unit = '',
+    this.choices = const [],
+    this.needsKey,
+    this.needsValue,
+    this.maxItems,
+    this.display,
   });
 
   factory Setting.fromMap(Map<Object?, Object?> m) => Setting(
         key: m['key']! as String,
-        type: SettingType.values.byName((m['type']! as String).toLowerCase()),
+        type: _types[m['type']] ?? SettingType.text,
         defaultValue: m['default']!,
         value: m['value']!,
         min: (m['min'] as num?)?.toDouble(),
         max: (m['max'] as num?)?.toDouble(),
+        cat: (m['cat'] as String?) ?? '',
+        section: (m['section'] as String?) ?? '',
+        title: (m['title'] as String?) ?? m['key']! as String,
+        summary: (m['summary'] as String?) ?? '',
+        unit: (m['unit'] as String?) ?? '',
+        choices: [
+          for (final c in (m['choices'] as List?) ?? const [])
+            Choice((c as Map)['value']! as String, c['label']! as String),
+        ],
+        needsKey: m['needsKey'] as String?,
+        needsValue: m['needsValue'] as String?,
+        maxItems: (m['maxItems'] as num?)?.toInt(),
+        display: m['display'] as String?,
       );
 
   final String key;
@@ -34,12 +80,56 @@ class Setting {
   final double? min;
   final double? max;
 
+  /// Id of the page it is on, the heading it is under, and its texts.
+  final String cat;
+  final String section;
+  final String title;
+  final String summary;
+  final String unit;
+  final List<Choice> choices;
+
+  /// Only editable while the setting [needsKey] has the value [needsValue].
+  final String? needsKey;
+  final String? needsValue;
+  final int? maxItems;
+
+  /// The names of the chosen apps, when the value holds package names.
+  final String? display;
+
   bool get isDefault => _normalize(value) == _normalize(defaultValue);
 
   static Object _normalize(Object v) => v is String ? v.trim().toUpperCase() : v;
 
-  Setting withValue(Object v) =>
-      Setting(key: key, type: type, defaultValue: defaultValue, value: v, min: min, max: max);
+  /// The entries of an [SettingType.order] or [SettingType.apps] value.
+  List<String> get list => [
+        for (final e in (value as String).split(','))
+          if (e.trim().isNotEmpty) e.trim(),
+      ];
+
+  String labelOf(String v) {
+    for (final c in choices) {
+      if (c.value == v) return c.label;
+    }
+    return v;
+  }
+}
+
+/// A page of settings.
+@immutable
+class Topic {
+  const Topic(this.id, this.title, this.summary);
+  final String id;
+  final String title;
+  final String summary;
+}
+
+/// An installed app that can be opened; [media] marks music players.
+@immutable
+class AppInfo {
+  const AppInfo(this.package, this.label, {this.media = false});
+  final String package;
+  final String label;
+  final bool media;
 }
 
 /// Who keeps the widget clock ticking every second.
@@ -103,9 +193,9 @@ class Status {
 
 /// The widget kinds, matching `WidgetKind` in Kotlin.
 enum WidgetKind {
-  central('Central', 'All panels'),
-  clock('Clock', 'Clock & stats'),
-  date('Date', 'Date & alarm'),
+  central('Widget Central', 'Everything in one widget'),
+  clock('Clock', 'Clock and status modules'),
+  date('Date', 'Date and next alarm'),
   music('Music', 'Now playing'),
   weather('Weather', 'Open-Meteo');
 
@@ -147,6 +237,32 @@ class CentralBridge {
     final list = await _channel.invokeListMethod<Object?>('getSettings') ?? const [];
     return [for (final m in list) Setting.fromMap(m! as Map<Object?, Object?>)];
   }
+
+  Future<List<Topic>> categories() async {
+    final list = await _channel.invokeListMethod<Object?>('getCategories') ?? const [];
+    return [
+      for (final m in list.cast<Map<Object?, Object?>>())
+        Topic(m['id']! as String, m['title']! as String, (m['summary'] as String?) ?? ''),
+    ];
+  }
+
+  /// Every setting that differs from its default, as JSON.
+  Future<String> exportSettings() async => await _channel.invokeMethod<String>('exportSettings') ?? '';
+
+  /// Applies an export; returns how many settings were set, or -1 when [json] is not an export.
+  Future<int> importSettings(String json) async =>
+      await _channel.invokeMethod<int>('importSettings', {'json': json}) ?? -1;
+
+  /// Apps with a launcher icon, music players marked.
+  Future<List<AppInfo>> apps() async {
+    final list = await _channel.invokeListMethod<Object?>('listApps') ?? const [];
+    return [
+      for (final m in list.cast<Map<Object?, Object?>>())
+        AppInfo(m['package']! as String, m['label']! as String, media: m['media'] == true),
+    ];
+  }
+
+  Future<Uint8List?> appIcon(String package) => _channel.invokeMethod<Uint8List>('appIcon', {'package': package});
 
   /// Stores [value]; returns false when the native side rejected it as invalid.
   Future<bool> set(String key, Object value) async =>

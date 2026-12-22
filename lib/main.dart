@@ -9,7 +9,7 @@ void main() {
   runApp(CentralApp(bridge: CentralBridge()));
 }
 
-/// Configuration app for the Central widget (replaces the KWGT editor).
+/// Configuration app of Widget Central.
 class CentralApp extends StatefulWidget {
   const CentralApp({super.key, required this.bridge});
 
@@ -20,23 +20,25 @@ class CentralApp extends StatefulWidget {
 }
 
 class _CentralAppState extends State<CentralApp> {
-  /// The preset's default accent until the widget reports the real one.
+  /// The default accent until the widget reports the one in use.
   Color _accent = const Color(0xFFB85744);
 
   void _setAccent(Color c) {
     if (c.toARGB32() != _accent.toARGB32()) setState(() => _accent = c);
   }
 
+  ThemeData _theme(Brightness brightness) => ThemeData(
+        colorScheme: ColorScheme.fromSeed(seedColor: _accent.withValues(alpha: 1), brightness: brightness),
+        useMaterial3: true,
+      );
+
   @override
   Widget build(BuildContext context) => MaterialApp(
-        title: 'Central',
+        title: 'Widget Central',
         debugShowCheckedModeBanner: false,
-        themeMode: ThemeMode.dark,
-        darkTheme: ThemeData(
-          colorScheme: ColorScheme.fromSeed(seedColor: _accent.withValues(alpha: 1), brightness: Brightness.dark),
-          useMaterial3: true,
-        ),
-        theme: ThemeData(colorScheme: ColorScheme.fromSeed(seedColor: _accent.withValues(alpha: 1)), useMaterial3: true),
+        themeMode: ThemeMode.system,
+        theme: _theme(Brightness.light),
+        darkTheme: _theme(Brightness.dark),
         home: HomePage(bridge: widget.bridge, onAccent: _setAccent),
       );
 }

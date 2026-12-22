@@ -1,5 +1,6 @@
 package ovh.elevated.central
 
+import kotlin.concurrent.thread
 import android.Manifest
 import android.appwidget.AppWidgetManager
 import android.content.ComponentName
@@ -47,30 +48,40 @@ class MainActivity : FlutterActivity() {
     private fun handle(call: MethodCall, result: MethodChannel.Result) {
         val prefs = Prefs(this)
         when (call.method) {
-            "getSettings" -> result.success(Prefs.ALL.map { s ->
-                mapOf(
-                    "key" to s.key, "type" to s.type.name, "default" to s.default, "value" to prefs.value(s),
-                    "min" to s.min.takeIf { it.isFinite() }, "max" to s.max.takeIf { it.isFinite() },
-                )
-            })
+            "getSettings" -> result.success(S.ALL.map { s -> describe(s, prefs) })
+            "getCategories" -> result.success(Cat.entries.map { mapOf("id" to it.name, "title" to it.title, "summary" to it.summary) })
             "setSetting" -> {
-                val s = Prefs.setting(call.argument<String>("key").orEmpty())
+                val s = S.setting(call.argument<String>("key").orEmpty())
                     ?: return result.error("unknown_key", "No setting ${call.argument<String>("key")}", null)
                 val ok = prefs.set(s, call.argument<Any>("value"))
                 if (ok) settingChanged(setOf(s.key))
                 result.success(ok)
             }
             "resetSetting" -> {
-                val s = Prefs.setting(call.argument<String>("key").orEmpty())
+                val s = S.setting(call.argument<String>("key").orEmpty())
                     ?: return result.error("unknown_key", "No setting ${call.argument<String>("key")}", null)
                 prefs.reset(s)
                 settingChanged(setOf(s.key))
                 result.success(null)
             }
             "resetAll" -> {
-                Prefs.ALL.forEach(prefs::reset)
-                settingChanged(Prefs.ALL.map { it.key }.toSet())
+                S.ALL.forEach(prefs::reset)
+                settingChanged(S.ALL.map { it.key }.toSet())
                 result.success(null)
+            }
+            "exportSettings" -> result.success(prefs.export())
+            "importSettings" -> {
+                val n = prefs.import(call.argument<String>("json").orEmpty())
+                if (n >= 0) settingChanged(S.ALL.map { it.key }.toSet())
+                result.success(n)
+            }
+            "listApps" -> thread {
+                val apps = runCatching { launchableApps() }.getOrDefault(emptyList())
+                runOnUiThread { result.success(apps) }
+            }
+            "appIcon" -> thread {
+                val png = runCatching { appIcon(call.argument<String>("package").orEmpty()) }.getOrNull()
+                runOnUiThread { result.success(png) }
             }
             "getStatus" -> result.success(status())
             "getLaunchPage" -> result.success(intent?.getStringExtra(EXTRA_PAGE))
@@ -125,8 +136,55 @@ class MainActivity : FlutterActivity() {
 
     private fun settingChanged(keys: Set<String>) {
         Widgets.updateAll(this, forceFull = true)
-        if (keys.any { it in Prefs.WEATHER_KEYS }) WeatherWorker.refreshNow(this)
-        if (Prefs.KEY_LIVE_CLOCK in keys) ClockTicker.refresh(this)
+        if (keys.any { it in S.WEATHER_KEYS }) WeatherWorker.refreshNow(this)
+        if (S.WX_INTERVAL.key in keys && Widgets.hasAny(this)) WeatherWorker.schedule(this, replace = true)
+        if (S.LIVE_CLOCK.key in keys || S.CLOCK_SECONDS.key in keys) ClockTicker.refresh(this)
+    }
+
+    /** A setting with everything the Dart side needs to show and edit it. */
+    private fun describe(s: Setting, prefs: Prefs): Map<String, Any?> = mapOf(
+        "key" to s.key, "type" to s.type.name, "default" to s.default, "value" to prefs.value(s),
+        "min" to s.min.takeIf { it.isFinite() }, "max" to s.max.takeIf { it.isFinite() },
+        "cat" to s.cat.name, "section" to s.section, "title" to s.title, "summary" to s.summary, "unit" to s.unit,
+        "choices" to s.choices.map { mapOf("value" to it.value, "label" to it.label) },
+        "needsKey" to s.needs?.first, "needsValue" to s.needs?.second,
+        "maxItems" to s.maxItems.takeIf { it != Int.MAX_VALUE },
+        "display" to display(s, prefs.value(s)),
+    )
+
+    /** Chosen apps by their names, for the row of the setting. */
+    private fun display(s: Setting, value: Any): String? = when (s.type) {
+        Setting.Type.ACTION -> (value as String).takeIf { it.startsWith("app:") }?.let { appLabel(it.substring(4)) }
+        Setting.Type.APPS -> (value as String).split(',').filter { it.isNotBlank() }.takeIf { it.isNotEmpty() }?.joinToString(", ", transform = ::appLabel)
+        else -> null
+    }
+
+    private fun appLabel(pkg: String): String =
+        runCatching { packageManager.getApplicationLabel(packageManager.getApplicationInfo(pkg, 0)).toString() }.getOrDefault(pkg)
+
+    /** Every app with a launcher icon; "media" marks the ones that can play music in the background. */
+    private fun launchableApps(): List<Map<String, Any?>> {
+        val pm = packageManager
+        val media = pm.queryIntentServices(Intent("android.media.browse.MediaBrowserService"), 0).map { it.serviceInfo.packageName }.toSet()
+        val playing = runCatching {
+            getSystemService(android.media.session.MediaSessionManager::class.java)
+                .getActiveSessions(ComponentName(this, LiveUpdateService::class.java)).map { it.packageName }
+        }.getOrDefault(emptyList()).toSet()
+        return pm.queryIntentActivities(Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER), 0)
+            .map { it.activityInfo.packageName }.distinct().filter { it != packageName }
+            .map { pkg ->
+                mapOf("package" to pkg, "label" to appLabel(pkg), "media" to (pkg in media || pkg in playing))
+            }
+            .sortedBy { (it["label"] as String).lowercase() }
+    }
+
+    private fun appIcon(pkg: String): ByteArray {
+        val d = packageManager.getApplicationIcon(pkg)
+        val size = 96
+        val bmp = android.graphics.Bitmap.createBitmap(size, size, android.graphics.Bitmap.Config.ARGB_8888)
+        d.setBounds(0, 0, size, size)
+        d.draw(android.graphics.Canvas(bmp))
+        return ByteArrayOutputStream().also { bmp.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, it) }.toByteArray()
     }
 
     private fun granted(permission: String) =
@@ -153,7 +211,7 @@ class MainActivity : FlutterActivity() {
             "widgets" to widgets,
             "weatherLocation" to WeatherStore.locationName(this),
             "weatherUpdated" to WeatherStore.lastUpdated(this),
-            "accent" to Prefs(this).accent,
+            "accent" to Prefs(this).config().accent,
             "pinSupported" to manager.isRequestPinAppWidgetSupported,
         )
     }

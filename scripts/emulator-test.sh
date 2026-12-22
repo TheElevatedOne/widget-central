@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Helper for testing the Central widget on an Android Studio emulator (or any adb device).
+# Helper for testing Widget Central on an Android Studio emulator (or any adb device).
 # Usage: scripts/emulator-test.sh install|setup|scenarios|shot NAME|reset
 set -euo pipefail
 
@@ -27,7 +27,7 @@ cmd_setup() {
     echo "Setting an emulator GPS fix (Bratislava)…"
     "$ADB" emu geo fix 17.1077 48.1486 || echo "  (not an emulator, skipped geo fix)"
     echo "Done. Now add the widget: in the app tap the add-to-home-screen button (top right),"
-    echo "or long-press the home screen → Widgets → Central."
+    echo "or long-press the home screen → Widgets → Widget Central."
     echo "The first weather fetch starts when the widget is added (or tap ↻ on it)."
 }
 

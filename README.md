@@ -1,135 +1,223 @@
-# Central – the "Kwgt Central" widget as a native Android app
+# Widget Central
 
-A Kustom-free rewrite of the **Kwgt Central** KWGT preset (clock, date/alarm, music, weather and quick
-buttons). The widgets are plain Kotlin + `RemoteViews`; the configuration app (the KWGT editor's
-replacement) is written in Flutter. No KWGT or KWGT Pro needed. Android 12 – 16 (targets API 36).
+![Static Badge](https://img.shields.io/badge/CLAUDE-VIBECODED?style=for-the-badge&logo=claude&label=VIBECODED&labelColor=%23333333&color=%23de7356)
+
+One Android home screen widget for clock, status readouts, date, next alarm, music and weather, and an
+app that changes nearly everything about it. It started as a rewrite of the **Kwgt Central** KWGT
+preset and needs neither KWGT nor any other widget engine. Android 12 to 16.
 
 <p>
-  <img src="docs/preview_central.png" width="300" alt="Central widget, rendered off-device">
-  <img src="docs/preview_hidden.png" width="150" alt="Hidden mode (eye button)">
+  <img src="docs/launcher.png" width="250" alt="The widget on a home screen: clock with six status readouts, date, music player, weather and three buttons">
+  <img src="docs/preview_central.png" width="250" alt="The widget with music playing and an alarm set">
+  <img src="docs/preview_hidden.png" width="250" alt="The panels hidden with the eye button; only the eye stays, in the same place">
 </p>
 
-*(Previews are rendered by `RenderPreviewTest` with Robolectric at a fixed time, so they show 12:00:00 on 26/10/19.)*
+- **One widget instead of three.** Four panels (clock and status, date and alarm, music, weather) plus
+  three buttons. Switch panels off or put them in another order; each panel is also a widget of its own.
+- **69 settings on nine pages**, each with the widget drawn above it, so you see a change while you make it.
+- **17 status modules**, up to 12 at once, three to a row: brightness, uptime, battery time, level,
+  charge or discharge rate in mA, power in W, temperature and voltage, five volumes, memory, free
+  storage, connection, time until the alarm.
+- **Your player only.** Show music from any app that plays or only from the apps you pick; the buttons
+  then control only those.
+- **Your apps on tap.** Choose what a tap on the clock, date, alarm, music and weather opens: the
+  default, an app of your choice, the settings or nothing.
+- **It answers.** Every tap vibrates briefly (off, light, medium or strong).
+- **No account, no key.** Weather comes from [Open-Meteo](https://open-meteo.com/); nothing else leaves the phone.
+
+## List of Contents
+
+- **[Widgets](#widgets)**
+- **[The app](#the-app)**
+- **[Install](#install)**
+- **[Permissions](#permissions)**
+- **[Building](#building)**
+- **[How it works](#how-it-works)**
+- **[Where it comes from](#where-it-comes-from)**
+- **[Project layout](#project-layout)**
+- **[Credits](#credits)**
 
 ## Widgets
 
 | Widget | Contents |
 |---|---|
-| **Central (all panels)** | The full preset: Clock, Date/Alarm, Music, Weather + Extra buttons |
-| Central – Clock | `hh:mm:ss`, brightness, uptime, battery time, media/ring/alarm volume |
-| Central – Date & alarm | `yy/MM/dd` + next alarm (colour shows how many hours are left) |
-| Central – Music | Cover, title/artist/album, position/length/progress, prev/play/next |
-| Central – Weather | Open-Meteo current weather, same fields as the preset |
+| **Widget Central** | Everything: the panels you switched on, in your order, and the buttons |
+| Clock and status | The clock and the status modules |
+| Date and alarm | The date and the next alarm; the alarm changes colour as less sleep is left |
+| Music | Cover, title, artist, album, position, length, progress, previous / play / next |
+| Weather | Current weather: temperature, feels-like and up to six values |
 
-Everything is sized in the preset's own units and scaled to fit the widget, the way KWGT scales. The
-layout is fitted into 94 % of the size the launcher reports (*Fit margin*, adjustable in the app), because
-launchers can give a widget less space than they report: Pixel Launcher reports 358 dp and gives 342 dp,
-which would cut off the bottom row.
+Three buttons sit beside the weather or in a row of their own: **edit** opens the app, **refresh**
+loads the weather, the **eye** hides the panels and shows them again. The eye does not move when it
+is pressed.
 
-All text is drawn in **JetBrains Mono**. Launchers inflate widgets with a restricted context in which
-`TextView` ignores `android:fontFamily="@font/…"`, so the app draws every text into a bitmap itself
-(`TextBitmaps.kt`), as KWGT does.
+<p>
+  <img src="docs/variants.png" width="760" alt="Three looks made with the settings: twelve modules with battery readouts, square corners with other colours and a 24-hour alarm, and reordered panels in the system font with the buttons in a row">
+</p>
 
-Updates come in three kinds. A **full** update redraws the panels and is only sent when something
-structural changes: size, settings, wallpaper colour, alarm on/off, track, weather. Frequent changes
-(battery, volume, brightness, uptime, alarm colour, play state, music position) are sent as light
-**partial** updates. The **clock** is redrawn every second while the screen is on (`ClockTicker`), as a
-partial update with three small bitmaps; the date only when it changes.
+## The app
 
-## How the preset maps to the app
+Open it with its icon or the edit button on the widget. The first page shows the widget as it is
+right now; below it are the pages of settings. Tap the picture to change what stands in for the wallpaper.
 
-| Kustom | App |
+<p>
+  <img src="docs/app.png" width="800" alt="The app: the list of pages, the Look page, the list of modules with switches and drag handles, and the page for taps">
+</p>
+
+| Page | What you set there |
 |---|---|
-| Globals `bg_color`, `sep_bar`, `r_radius`, `r_stroke`, `ct_size`, `dt_size`, `opacity` | The Flutter app (pencil button or app icon), with the preset's defaults and a live preview |
-| `accent = $si(wpcolor1)$` | `WallpaperColors.primaryColor`, or a custom colour |
-| `ce(c, sat, n)` / `ce(c, lum, n)` / `ce(a, b, n)` | `KColor.sat` / `lum` (HSV) / `mix` |
-| `df(hh)`, `df(mm)`, `df(ss)`, `df(yy/MM/dd)` | JetBrains Mono bitmaps, redrawn every second by `ClockTicker` |
-| `si(system,screen_brightness)`, `si(volr)`, `si(vola)`, `mi(vol)`, `si(ringer)` | `Settings.System`, `AudioManager` |
-| `bi(level)`, `bi(charging)`, `bi(fullempty)`, `bi(volt)*bi(current)` | `BatteryManager` (see the notes below) |
-| `si(alarmon)`, `si(alarmd)`, `tf(si(alarmd), H)` | `AlarmManager.getNextAlarmClock()` |
-| `mi(title/artist/album/cover/pos/len/state)` + music actions | `MediaSessionManager` / `MediaController` |
-| Flow `wJSON` (cron every 15 min, Open-Meteo, `li(lat/lon/loc)`) | `WeatherWorker` (WorkManager, 15 min) + `LocationManager` + `Geocoder` |
-| Flow `up2w` | Not needed; the parsed response is stored directly |
-| Tap actions (Clock, Calendar, Poweramp, AccuWeather) | Same apps when installed, otherwise the system's default clock/calendar/music app |
-| KWGT background service | `LiveUpdateService` (notification listener, no notification needed) or, without notification access, `ClockService` (foreground service) |
+| **Look** | Accent from the wallpaper or your own, panel background and its transparency, corner radius, border width, colour and opacity, line colour and thickness, text, digit and icon colours, font, button colours |
+| **Layout** | Which panels are shown and in which order, the gap between them, the size the widget is fitted into |
+| **Clock** | 12 or 24 hours or as the phone is set, seconds, leading zero, size, ticking every second or every minute |
+| **Status modules** | Which modules and in which order, text size, how the charge time is found, what counts as fast charging |
+| **Date and alarm** | Date format or your own pattern, size, the next alarm and its warning colours |
+| **Music** | Any player or only your apps, album line, progress bar, buttons |
+| **Weather** | Phone location or a fixed place, refresh interval, units, which values |
+| **Buttons** | Which of the three buttons, their order, where they sit |
+| **Taps and vibration** | What a tap on each panel opens, vibration strength |
+
+A changed setting shows an arrow that puts its default back; a long press does the same. **⋮ → Copy
+all settings** puts every change on the clipboard as text, **Paste settings** applies such a text,
+so a look can be kept or passed on.
+
+## Install
+
+You need Android 12 or newer.
+
+1. Download `widget-central.apk` from [`dist/`](dist/widget-central.apk) (the current build) or an APK from
+   the [releases](../../releases).
+2. Open it on the phone and allow the installation. If Android refuses to update an older install
+   ("App not installed"), uninstall that one first: the two were signed with different keys.
+3. Open **Widget Central**, tap the add-to-home-screen button at the top and choose a widget, or
+   long-press the home screen → **Widgets** → **Widget Central**.
+4. Under **Access and background** allow what you want to use (see below).
 
 ## Permissions
 
-| Permission | Why |
+All of them are optional; the table says what you lose without each.
+
+| Permission | What it is for |
 |---|---|
-| Notification access (`LiveUpdateService`) | Reading music sessions, instant updates (battery, volume, brightness, alarm, wallpaper colour, 1 s music progress) and the 1 s clock, without any notification. |
-| Foreground service (`ClockService`, type `specialUse`) | Without notification access this service keeps the clock and the live values updating. It shows a silent, minimised notification (channel *Live clock*, can be turned off). |
-| Ignore battery optimisations (asked in the app) | Android only lets an app start a foreground service from the background in some cases (boot, widget taps, the app open). With this exemption `ClockService` can also restart after the system or a launcher stopped it. |
-| Location (+ "Allow all the time") | Weather for your current position. You can enter a manual latitude/longitude/name in Settings instead. |
+| Notification access | Reading what is playing, and updating battery, volume, brightness and the clock at once without a notification. Without it the music panel asks for it. |
+| Foreground service | Without notification access this keeps the clock ticking. It shows a silent notification (channel *Live clock*) that you can turn off. |
+| Unrestricted battery use | Lets the clock restart after the system or the launcher stopped it. Recommended with Nova Launcher and on phones with strict battery savers. |
+| Location, also in the background | Weather for where you are. Or enter a place on the **Weather** page. |
 | Internet | Open-Meteo |
+| Vibrate | The short vibration on tap |
 
-## Build
+## Building
 
-- Flutter 3.47 or newer, JDK 17+ (21 recommended), Android SDK 36. Android Studio works too: open the repository root.
-- `flutter build apk --release` → `build/app/outputs/flutter-apk/app-release.apk` (signed with the debug key).
-  `flutter run` builds, installs and opens the app.
-- `flutter test` runs the configuration app tests.
-- `cd android && ./gradlew :app:testDebugUnitTest` runs the widget tests (Robolectric) and writes rendered PNGs to `android/app/build/previews/`.
-- GitHub Actions (`.github/workflows/android.yml`) analyses, tests, builds and lints every push, and uploads the APK and the previews as artifacts.
-- Releases: push a tag (e.g. `git push origin 0.1.0`), then **Actions → Release → Run workflow** with that tag
-  (`.github/workflows/release.yml`). It tests, builds the APK (version name = tag) and publishes a GitHub
-  release with the APK and its SHA-256. For a stable signing key add the repository secrets
-  `RELEASE_KEYSTORE_BASE64` (`base64 -w0 release.jks`), `RELEASE_KEYSTORE_PASSWORD`, `RELEASE_KEY_ALIAS` and
-  `RELEASE_KEY_PASSWORD`; without them the APK is signed with a new debug key each run, so a release can't be
-  installed over a previous one.
-- minSdk 31 (Android 12): the widget uses the Android 12 `RemoteViews` sizing and tint APIs to scale like KWGT. targetSdk 36 (Android 16).
+- Flutter 3.47 or newer, JDK 17 or newer (21 recommended), Android SDK 36.
 
-To test in the Android Studio emulator, see **[TESTING.md](TESTING.md)** and `scripts/emulator-test.sh`.
+  ```sh
+  flutter build apk --release     # build/app/outputs/flutter-apk/app-release.apk, signed with the debug key
+  flutter run                     # build, install and open on a connected phone
+  ```
 
-## Differences from the KWGT preset
+- Tests:
 
-These are deliberate, or are places where the preset or Android don't give an exact answer:
+  ```sh
+  flutter test                                        # the app, against a fake native side
+  cd android && ./gradlew :app:testDebugUnitTest      # the widget; pictures go to android/app/build/previews/
+  ```
 
-- **Time to empty.** Android has no public API for it. Time to full uses `BatteryManager.computeChargeTimeRemaining()`. Time to empty is estimated from the discharge rate since the last unplug, and shows `--` until the level has dropped by 1 %.
-- **Fast charging** (green battery text). Android has no public "fast charging" flag, so it is assumed above 15 W (`Formulas.FAST_CHARGE_WATTS`).
-- **`wpcolor1`.** Kustom's exact wallpaper-colour pick isn't documented. The app uses Android's primary wallpaper colour.
-- **Edit button.** In the preset it triggered a Kustom flow (`FgdiBAzm`) that isn't in the export. Here it opens the configuration app.
-- **Fit margin.** KWGT measures the real widget size. `RemoteViews` widgets only get the size the launcher reports, so the layout keeps a margin (94 % by default, see above).
-- **Hidden mode** (eye button). The four panels become invisible and keep their space. The Extra panel shrinks to the eye button at 50 % alpha, as in the preset. The edit/refresh buttons are removed instead of left invisible.
-- **Weather location.** No location is committed to the repo. Grant location or enter one in Settings. If the geocoder can't name the place, the coordinates are shown.
-- **Brightness icon thresholds** divide by 176, while the text divides by 255, exactly as in the preset.
-- **Wind direction** uses the preset's list (`N, NNE, NE, NEE, …`). The index wraps at 360°, where the preset would have overflowed.
-- The progress bar is 306 × 9.5 units, measured from a device screenshot of the preset (the export only gives style_size/style_width). The default text size (20 units) is assumed for the four texts that have none. Uptime/battery values with one decimal always show the decimal (`3.0h`).
-- The `Left Arrow`/`Right Arrow` layers were set to `REMOVE` in the preset, so they are not ported.
-- **Checked against the phone.** `RenderPreviewTest.phoneReference` renders the state of a device screenshot of preset
-  version 17 (2026-12-22). Layout and colours agree once the screenshot is converted from Display P3 to sRGB; read
-  without that, every colour looks about 20 % less saturated than the formulas give.
+- `scripts/update-previews.sh` renders the pictures the launcher shows in its widget list.
+- GitHub Actions (`.github/workflows/android.yml`) analyses, tests, builds and lints every push and
+  uploads the APK and the rendered pictures.
+- Releases: push a tag (for example `git push origin 0.2.0`), then **Actions → Release → Run workflow**
+  with that tag. For a stable signing key add the repository secrets `RELEASE_KEYSTORE_BASE64`
+  (`base64 -w0 release.jks`), `RELEASE_KEYSTORE_PASSWORD`, `RELEASE_KEY_ALIAS` and
+  `RELEASE_KEY_PASSWORD`; without them every run signs with a new debug key and a release cannot be
+  installed over the previous one.
+
+To test on an emulator see **[TESTING.md](TESTING.md)**.
+
+## How it works
+
+- **Drawn, not laid out.** `Render.kt` draws every panel with `Canvas` into an image, in the units of
+  the original preset, scaled so the whole widget fits. The widget itself (`widget_canvas.xml`) only
+  places these images and invisible tap areas over them. That is why every size, colour and order can
+  be a setting, and why the look does not depend on the launcher.
+- **Three kinds of update.** A full update sends all images and happens when something structural
+  changes: size, settings, wallpaper colour, track, weather. Battery, volume and the music position
+  send only the small image they are in. The clock sends the seconds each second and the hours and
+  minutes once a minute.
+- **Fit margin.** A widget only learns the size the launcher reports, and launchers can give less
+  (Pixel Launcher reports 358 dp and gives 342 dp). The widget is fitted into 94 % of the reported
+  size; change it under **Layout** if an edge is cut off or the widget looks small.
+- **Charge time.** Android's own estimate is used unless it is more than four times away from what
+  the widget measures (some fast chargers report nonsense). The widget measures from how fast the
+  level moves once it has moved by 2 %, and before that from the charge counter and the current.
+  Time left on battery is measured the same way; Android has no public estimate for it.
+- **Charge current.** Phones disagree on the unit and the sign. The widget takes the direction from
+  the charging state and works out the unit from the size of the numbers; set it by hand under
+  **Status modules** if the mA or W module is wrong.
+
+## Where it comes from
+
+The default look is the KWGT preset *Kwgt Central*, version 17, rebuilt formula by formula and
+checked against a phone screenshot of the preset (`RenderTest.phoneReference`).
+
+<details>
+<summary>How the preset maps to the app, and where it differs</summary>
+
+| Kustom | App |
+|---|---|
+| Globals `bg_color`, `sep_bar`, `r_radius`, `r_stroke`, `ct_size`, `dt_size`, `opacity` | Settings with the same defaults |
+| `accent = $si(wpcolor1)$` | `WallpaperColors.primaryColor`, or your own colour |
+| `ce(c, sat, n)` / `ce(c, lum, n)` / `ce(a, b, n)` | `KColor.sat` / `lum` (HSV) / `mix` |
+| `df(hh)`, `df(mm)`, `df(ss)`, `df(yy/MM/dd)` | Drawn in JetBrains Mono, the seconds every second |
+| `si(system,screen_brightness)`, `si(volr)`, `si(vola)`, `mi(vol)`, `si(ringer)` | `Settings.System`, `AudioManager` |
+| `bi(level)`, `bi(charging)`, `bi(fullempty)`, `bi(volt)*bi(current)` | `BatteryManager` and `BatteryEstimator` |
+| `si(alarmon)`, `si(alarmd)`, `tf(si(alarmd), H)` | `AlarmManager.getNextAlarmClock()` |
+| `mi(title/artist/album/cover/pos/len/state)` and the music actions | `MediaSessionManager` / `MediaController` |
+| Flow `wJSON` (every 15 min, Open-Meteo) | `WeatherWorker` (WorkManager) with `LocationManager` and `Geocoder` |
+| Tap actions (Clock, Calendar, Poweramp, AccuWeather) | The same apps when installed, else the system's default, or what you chose |
+| KWGT's background service | `LiveUpdateService` (notification listener) or `ClockService` (foreground service) |
+
+- **Wallpaper colour.** Kustom's exact pick is not documented; the app uses Android's primary
+  wallpaper colour and lightens a very dark one so it stays readable (**Look**, 60 % by default).
+- **Fast charging** (green battery time). Android has no public flag for it; charging with 15 W or
+  more counts as fast (**Status modules**).
+- **Edit button.** In the preset it started a Kustom flow that is not in the export. Here it opens the app.
+- **Hidden mode.** The panels become invisible and keep their space; the eye stays where it was at 50 % opacity.
+- **Brightness icon** thresholds divide by 176 while the text divides by 255, as in the preset.
+- **Wind direction** uses the preset's list (`N, NNE, NE, NEE, …`); the index wraps at 360° where the preset overflowed.
+- The progress bar is 306 × 9.5 units, measured from a screenshot (the export only gives the style
+  size). Texts without a size use the default of 20 units.
+- **Colours** agree with the phone once its screenshot is converted from Display P3 to sRGB.
+
+</details>
 
 ## Project layout
 
 ```
-lib/                     Flutter configuration app
-  src/bridge.dart        Method channel to MainActivity.kt (settings, status, permissions, previews)
-  src/catalog.dart       Labels of the settings (values and defaults come from Prefs.kt)
-  src/pages/             Home (preview + Globals/Clock/Weather tabs) and Access (permissions)
-  src/widgets/           Setting rows, colour picker, live preview
-test/                    Flutter tests
+lib/                     The app (Flutter)
+  src/bridge.dart        Method channel to MainActivity.kt and the models of settings
+  src/store.dart         Settings and status shared by the pages
+  src/pages/             Home, a page of settings, Access
+  src/widgets/           Setting rows, pickers (order, apps, tap action, colour), live preview
+test/                    App tests
 android/app/src/main/java/ovh/elevated/central/
-  MainActivity.kt      Hosts the Flutter app and answers its calls
-  Prefs.kt             Settings with the preset's defaults (single source for the app)
-  Formulas.kt          Kustom formulas (uptime, battery, icons, wind, alarm colour…)
-  KColor.kt            ce() colour editing
-  TextBitmaps.kt       JetBrains Mono text drawn into bitmaps
-  WidgetRenderer.kt    Builds and scales the RemoteViews; tap targets
-  Widgets.kt           AppWidgetProviders + update entry points (full, partial, clock tick)
-  DeviceState.kt       Battery / audio / brightness / alarm / media snapshot
-  LiveUpdater.kt       Live updates and the 1 s ClockTicker
+  Settings.kt          Every setting with its texts, range and default; the app's pages are built from it
+  Render.kt            Draws the panels and says where the tap areas are
+  Widgets.kt           Widget providers; full and partial updates, the clock tick
+  DeviceState.kt       Battery, charge time estimate, volumes, brightness, alarm, music
+  Formulas.kt          The preset's formulas (uptime, battery, icons, wind, alarm colour)
+  KColor.kt            Colour editing
+  Weather.kt           Open-Meteo, location, the WorkManager job
+  LiveUpdater.kt       Live updates and the clock ticker
   LiveUpdateService.kt Notification listener hosting LiveUpdater
-  ClockService.kt      Foreground service hosting LiveUpdater without notification access
-  Weather.kt           Open-Meteo client, location, WorkManager job
-  Receivers.kt         Button actions, system events
-android/app/src/main/res/layout/panel_*.xml   One layout per Kustom group
-android/app/src/test/  Formula and rendering tests (Robolectric)
-tools/svg2vd.py        Converts the preset's SVG icons to VectorDrawables
+  ClockService.kt      Foreground service hosting it without notification access
+  Receivers.kt         Buttons, taps, vibration, system events
+  MainActivity.kt      Hosts the Flutter app and answers its calls
+android/app/src/main/res/layout/widget_canvas.xml   The one layout: images and tap areas
+android/app/src/test/    Formula, settings and drawing tests (Robolectric)
+tools/svg2vd.py          Converts the preset's SVG icons to vector drawables
 ```
 
 ## Credits
 
-- Icons are from the original preset (Material Symbols / Bootstrap Icons based).
+- Icons are from the original preset (based on Material Symbols and Bootstrap Icons).
 - Font: JetBrains Mono, SIL Open Font License 1.1 (`third_party/JetBrainsMono-OFL.txt`).
 - Weather: [Open-Meteo](https://open-meteo.com/).

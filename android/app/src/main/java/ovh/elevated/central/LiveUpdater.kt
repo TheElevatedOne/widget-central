@@ -191,7 +191,8 @@ object ClockTicker {
 
     private fun schedule(context: Context) {
         val now = System.currentTimeMillis()
-        val period = if (Prefs(context).liveClock) 1_000L else 60_000L
+        val prefs = Prefs(context)
+        val period = if (prefs.liveClock && prefs.value(S.CLOCK_SECONDS) as Boolean) 1_000L else 60_000L
         // A few ms after the boundary so the formatted time has already changed.
         handler.postDelayed(tick, period - now % period + 15)
     }
