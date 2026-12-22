@@ -96,6 +96,9 @@ These are deliberate, or are places where the preset or Android don't give an ex
 - **Wind direction** uses the preset's list (`N, NNE, NE, NEE, …`). The index wraps at 360°, where the preset would have overflowed.
 - The progress bar is 306 × 9.5 units, measured from a device screenshot of the preset (the export only gives style_size/style_width). The default text size (20 units) is assumed for the four texts that have none. Uptime/battery values with one decimal always show the decimal (`3.0h`).
 - The `Left Arrow`/`Right Arrow` layers were set to `REMOVE` in the preset, so they are not ported.
+- **Checked against the phone.** `RenderPreviewTest.phoneReference` renders the state of a device screenshot of preset
+  version 17 (2026-12-22). Layout and colours agree once the screenshot is converted from Display P3 to sRGB; read
+  without that, every colour looks about 20 % less saturated than the formulas give.
 
 ## Project layout
 

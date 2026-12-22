@@ -383,10 +383,13 @@ class WidgetRenderer(private val context: Context, private val input: RenderInpu
         margin(R.id.music_info, start = 20)
         val stoppedTitle = context.getString(if (input.mediaAccess) R.string.no_music else R.string.no_music_access)
         textBlock(R.id.music_title, 25, if (m.stopped) stoppedTitle else m.title, 305, 2)
-        // Artist/album have text size 0 while stopped in the preset, i.e. they disappear.
-        textBlock(R.id.music_artist, 20, m.artist, 305, 2)
+        // Stopped: the artist line holds the two-line hint (preset version 17) and the album has text
+        // size 0, i.e. it disappears. Without notification access the title already says what to do.
+        val hint = if (input.mediaAccess) context.getString(R.string.no_music_hint) else ""
+        val artist = if (m.stopped) hint else m.artist
+        textBlock(R.id.music_artist, 20, artist, 305, 2)
         textBlock(R.id.music_album, 20, m.album, 305, 2)
-        visible(R.id.music_artist, !m.stopped && m.artist.isNotEmpty())
+        visible(R.id.music_artist, artist.isNotEmpty())
         visible(R.id.music_album, !m.stopped && m.album.isNotEmpty())
 
         margin(R.id.music_progress_row, top = 8)
@@ -534,10 +537,13 @@ class WidgetRenderer(private val context: Context, private val input: RenderInpu
             text(R.id.music_len, 20, Formulas.mediaTime(m.lengthMs, m.lengthMs, m.stopped))
             // Measured on a device screenshot of the preset: 306 x 9.5 units for style_size 300;
             // the long-track size (245) is scaled the same way.
-            size(R.id.music_progress, if (long) 250 else 306, 9.5f)
+            val barWidth = if (long) 250 else 306
+            size(R.id.music_progress, barWidth, 9.5f)
             margin(R.id.music_progress, start = 10, top = 15, end = 10, bottom = 15)
             val p = if (m.lengthMs > 0) (m.positionMs * 1000 / m.lengthMs).toInt().coerceIn(0, 1000) else 0
-            rv.setProgressBar(R.id.music_progress, 1000, p, false)
+            // The preset's line has round caps, so at 0 it still shows a dot as wide as the bar is high.
+            val dot = (9.5f / barWidth * 1000).roundToInt()
+            rv.setProgressBar(R.id.music_progress, 1000, p.coerceAtLeast(dot), false)
         }
 
         /** A RemoteViews containing only the progress row, for partiallyUpdateAppWidget. */

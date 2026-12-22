@@ -73,7 +73,7 @@ class RenderPreviewTest {
     private fun render(name: String, kind: WidgetKind, w: Int, h: Int, st: DeviceState, th: Theme = theme): Bitmap =
         drawToFile(name, RenderInput(kind, w.toFloat(), h.toFloat(), th, st, weather, "Bratislava, SK", now = now), w, h)
 
-    private fun drawToFile(name: String, input: RenderInput, w: Int, h: Int): Bitmap {
+    private fun drawToFile(name: String, input: RenderInput, w: Int, h: Int, backdrop: Int = 0xFF5A6470.toInt()): Bitmap {
         val views = WidgetRenderer(context, input).build()
         val parent = FrameLayout(context)
         val v = views.apply(context, parent)
@@ -81,7 +81,7 @@ class RenderPreviewTest {
         v.layout(0, 0, w, h)
         val bmp = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
         val c = Canvas(bmp)
-        c.drawColor(0xFF5A6470.toInt()) // stand-in wallpaper
+        c.drawColor(backdrop) // stand-in wallpaper
         v.draw(c)
         val dir = File("build/previews").apply { mkdirs() }
         File(dir, "$name.png").outputStream().use { bmp.compress(Bitmap.CompressFormat.PNG, 100, it) }
@@ -125,6 +125,46 @@ class RenderPreviewTest {
         val th = theme.copy(accent = 0xFFAD5B3D.toInt())
         val input = RenderInput(WidgetKind.CENTRAL, 1157f, 2309f, th, st, w, "Bratislava, SK", now = now)
         drawToFile("compare_real_data", input, 1157, 2309)
+    }
+
+    /**
+     * The state of the user's phone in the screenshot of 2026-12-22 (KWGT preset version 17 on a dark blue
+     * wallpaper, nothing playing): 1065 x 2132 px is the widget's size in that 1189 px wide screenshot.
+     * The accent is what `wpcolor1` was there, read back from the cover placeholder (accent at lum 70 and 30)
+     * after converting the screenshot from Display P3 to sRGB; without that every colour reads 20 % less
+     * saturated than it is.
+     */
+    @Test
+    fun phoneReference() {
+        val at = java.util.Calendar.getInstance().apply {
+            set(2026, java.util.Calendar.DECEMBER, 22, 6, 11, 52)
+            set(java.util.Calendar.MILLISECOND, 0)
+        }.timeInMillis
+        val w = WeatherNow.parse(
+            """{"temperature_2m":7.0,"relative_humidity_2m":94,"apparent_temperature":5.0,"is_day":0,""" +
+                """"precipitation":0.0,"weather_code":2,"cloud_cover":75,"wind_speed_10m":6.9,""" +
+                """"wind_direction_10m":276,"wind_gusts_10m":11.2}""",
+        )!!
+        val st = DeviceState(
+            brightnessRaw = 66, brightnessAuto = false, uptimeSeconds = 14 * 86400L,
+            batteryLevel = 41, charging = false, batterySeconds = (5.6 * 3600).toLong(),
+            batteryColor = Formulas.BatteryTextColor.NORMAL,
+            mediaVolume = 40, ringVolume = 46, alarmVolume = 100, ringer = Formulas.Ringer.NORMAL,
+            nextAlarm = at + (20 * 3600 + 58 * 60 + 8) * 1000L, // 03:10 the next morning
+            media = MediaState.NONE,
+        )
+        val th = theme.copy(accent = 0xFF1A6799.toInt(), bg = 0xC1000000.toInt())
+        val input = RenderInput(WidgetKind.CENTRAL, 1065f, 2132f, th, st, w, "Bratislava, SK", now = at)
+        val bmp = drawToFile("phone_reference", input, 1065, 2132, backdrop = 0xFF1B3A5C.toInt())
+        assertEquals(1065, bmp.width)
+        val view = WidgetRenderer(context, input).build().apply(context, FrameLayout(context))
+        assertEquals("No Music Playing", view.findViewById<ImageView>(R.id.music_title).contentDescription.toString())
+        assertEquals(
+            "Play Something to\nShow Music Details",
+            view.findViewById<ImageView>(R.id.music_artist).contentDescription.toString(),
+        )
+        assertEquals(View.VISIBLE, view.findViewById<View>(R.id.music_artist).visibility)
+        assertEquals(View.GONE, view.findViewById<View>(R.id.music_album).visibility)
     }
 
     /** The light partial update must apply on top of a full layout and change only live values. */
