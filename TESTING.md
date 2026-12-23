@@ -53,7 +53,7 @@ between them so you can look at the widget. `./scripts/emulator-test.sh shot NAM
 | 8 | Alarm: set one ≥ 8 h ahead, then one < 6 h ahead | Date panel widens to 540, alarm shows `hh:mm AM/PM`. Colour is accent (≥ 8 h), orange mix (≥ 6 h) or red mix (< 6 h) |
 | 9 | No alarm | Date panel shrinks to 280 and shows only `yy/MM/dd` |
 | 10 | Music: in Chrome play any audio/video, or install a player | Title/artist/album, cover, position ticking each second, progress bar. Prev/play/next buttons control the player. Tap the panel → opens the player |
-| 10b | **Music → Show music from → Only the apps I choose**, choose another app than the one playing, then the playing one | "No Music Playing" while the playing app is not chosen; its track once it is. The buttons and the tap only reach the chosen apps |
+| 10b | **Music → Preferred music player**, choose another app than the one playing, then the playing one; leave the list with Done and with the back gesture | "No Music Playing" while the playing app is not chosen; its track once it is. The buttons and the tap only reach the chosen apps |
 | 11 | Stop music / swipe the player away | "No Music Playing", music-note placeholder, `00:00` |
 | 12 | Weather: `adb emu geo fix 17.1077 48.1486` then the ↻ button | Location name `Bratislava, SK` (geocoder), temperature, feels-like, rain/cloud/humidity/wind/gusts/direction |
 | 13 | Eye button | Clock/Date/Music/Weather disappear and keep their space. Only the eye stays, at 50 % opacity and exactly where it was. Tap again → back |
@@ -63,7 +63,7 @@ between them so you can look at the widget. `./scripts/emulator-test.sh shot NAM
 | 16 | Resize the widget | Everything scales together and keeps the proportions |
 | 17 | Rotate to landscape | Re-scales to the landscape size |
 | 18 | Taps: clock panel, date, alarm, weather | Clock app, calendar app (or the default), clock app, AccuWeather if installed, otherwise the app's Weather page |
-| 18b | **Taps and vibration → Date → An app I choose**, then **Nothing** | The date opens that app; with Nothing the tap does nothing |
+| 18b | **Date and alarm → Tap on the date opens → An app I choose**, then **Nothing** (the same row is under **Taps and vibration**) | The date opens that app; with Nothing the tap does nothing |
 | 19 | Revoke notification access and repeat 2 / 6 | `ClockService` takes over (silent *Live clock* notification): the clock still ticks and battery/volume still update. The music panel says "Tap to enable music (notification access)" and opens the app's Access tab |
 | 20 | Without notification access: `adb shell dumpsys activity services red.elevated.widgetcentral` | `ClockService` is listed with `isForeground=true`. With access granted only `LiveUpdateService` is listed |
 | 21 | App: every page | The preset's globals keep their defaults (panel background `#C1000000`, lines `#35FFFFFF`, corner radius 40, border width 6, clock size 100, date size 45). A changed row gets an arrow that puts its default back; **⋮ → Reset everything** restores all |

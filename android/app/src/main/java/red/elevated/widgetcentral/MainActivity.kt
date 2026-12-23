@@ -149,6 +149,7 @@ class MainActivity : FlutterActivity() {
         "choices" to s.choices.map { mapOf("value" to it.value, "label" to it.label) },
         "needsKey" to s.needs?.first, "needsValue" to s.needs?.second,
         "maxItems" to s.maxItems.takeIf { it != Int.MAX_VALUE },
+        "also" to s.also?.name, "unset" to s.unset,
         "display" to display(s, prefs.value(s)),
     )
 

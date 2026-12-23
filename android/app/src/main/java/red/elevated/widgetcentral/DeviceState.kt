@@ -248,7 +248,7 @@ object BatteryEstimator {
 
 object MediaReader {
 
-    /** The session to show and control; with "only the apps I choose" every other app is ignored. */
+    /** The session to show and control; with preferred players chosen every other app is ignored. */
     fun controller(context: Context, cfg: Config): MediaController? {
         val msm = context.getSystemService(MediaSessionManager::class.java) ?: return null
         val all = try {
@@ -269,7 +269,8 @@ object MediaReader {
             !meta.getString(MediaMetadata.METADATA_KEY_DISPLAY_TITLE).isNullOrBlank()
     }
 
-    fun onlySelected(cfg: Config) = cfg.str(S.MEDIA_SOURCE) == "selected"
+    /** Whether preferred players are chosen: then only they are shown and controlled. */
+    fun onlySelected(cfg: Config) = cfg.list(S.MEDIA_APPS).isNotEmpty()
 
     fun read(context: Context, cfg: Config): MediaState {
         val c = controller(context, cfg) ?: return MediaState.NONE

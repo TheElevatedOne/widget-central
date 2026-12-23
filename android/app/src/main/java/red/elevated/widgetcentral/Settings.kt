@@ -12,13 +12,13 @@ import java.util.Locale
 enum class Cat(val title: String, val summary: String) {
     LOOK("Look", "Colours, borders, corners, lines, font"),
     LAYOUT("Layout", "Which panels are shown, their order and spacing"),
-    CLOCK("Clock", "12 or 24 hours, seconds, size"),
+    CLOCK("Clock", "12 or 24 hours, seconds, size, what a tap opens"),
     STATS("Status modules", "The readouts under the clock, and how the battery is measured"),
-    DATE("Date and alarm", "Date format, next alarm"),
-    MUSIC("Music", "Which players are shown and what the panel contains"),
-    WEATHER("Weather", "Location, units, which values"),
+    DATE("Date and alarm", "Date format, next alarm, what a tap opens"),
+    MUSIC("Music", "Preferred player, what a tap opens, what the panel contains"),
+    WEATHER("Weather", "Location, units, which values, what a tap opens"),
     BUTTONS("Buttons", "Edit, refresh and hide"),
-    TAPS("Taps and vibration", "What opens when you tap a panel, vibration on tap"),
+    TAPS("Taps and vibration", "Which app a tap on each panel opens, vibration on tap"),
 }
 
 data class Choice(val value: String, val label: String)
@@ -29,6 +29,9 @@ data class Choice(val value: String, val label: String)
  * ENUM stores one of [choices]; ORDER stores the enabled [choices] in their order, comma separated;
  * ACTION stores a tap action ("default", "none", "settings" or "app:<package>"); APPS stores package
  * names, comma separated.
+ *
+ * A setting belongs to the page [cat] and can be shown on a second one, [also]: what a tap on a
+ * panel opens is on the page of all taps and on the page of that panel.
  */
 class Setting(
     val key: String,
@@ -46,6 +49,9 @@ class Setting(
     val needs: Pair<String, String>? = null,
     /** ORDER: how many entries may be enabled at once. */
     val maxItems: Int = Int.MAX_VALUE,
+    val also: Cat? = null,
+    /** What the row says while nothing is chosen (APPS) or the default is kept (ACTION). */
+    val unset: String = "",
 ) {
     enum class Type { BOOL, INT, COLOR, NUMBER, TEXT, ENUM, ORDER, ACTION, APPS }
 }
@@ -71,8 +77,9 @@ object S {
     private fun order(key: String, def: String, cat: Cat, title: String, choices: List<Choice>, summary: String = "", section: String = "", maxItems: Int = Int.MAX_VALUE) =
         add(Setting(key, Setting.Type.ORDER, def, cat, title, summary, section, choices = choices, maxItems = maxItems))
 
-    private fun action(key: String, title: String, summary: String) =
-        add(Setting(key, Setting.Type.ACTION, "default", Cat.TAPS, title, summary, "Tap opens"))
+    /** What a tap on a panel opens; [unset] names the default, [summary] says more about it where needed. */
+    private fun action(key: String, title: String, panel: Cat, unset: String, summary: String = "") =
+        add(Setting(key, Setting.Type.ACTION, "default", Cat.TAPS, title, summary, "Tap", also = panel, unset = unset))
 
     private fun c(vararg pairs: Pair<String, String>) = pairs.map { Choice(it.first, it.second) }
 
@@ -114,11 +121,12 @@ object S {
     val FIT_MARGIN = int("fit_margin", 94, 50, 100, Cat.LAYOUT, "Fit margin", "Share of the size the launcher reports that the widget is fitted into. Lower it if an edge is cut off", "Size", "%")
 
     // ---- Clock -----------------------------------------------------------------------------------
-    val CLOCK_FORMAT = pick("clock_format", "system", Cat.CLOCK, "Hours", c("system" to "As the phone is set", "24" to "24 hours", "12" to "12 hours"))
-    val CLOCK_SECONDS = bool("clock_seconds", true, Cat.CLOCK, "Seconds")
-    val CLOCK_LEADING_ZERO = bool("clock_leading_zero", true, Cat.CLOCK, "Leading zero on the hour", "09:41 or 9:41")
-    val CLOCK_SIZE = int("ct_size", 100, 40, 160, Cat.CLOCK, "Clock size", "Made smaller by itself when it would not fit")
-    val LIVE_CLOCK = bool("live_clock", true, Cat.CLOCK, "Tick every second", "Off: the clock is redrawn once a minute, which saves battery")
+    val TAP_CLOCK = action("tap_clock", "Tap on the clock opens", Cat.CLOCK, "Clock app")
+    val CLOCK_FORMAT = pick("clock_format", "system", Cat.CLOCK, "Hours", c("system" to "As the phone is set", "24" to "24 hours", "12" to "12 hours"), section = "Time")
+    val CLOCK_SECONDS = bool("clock_seconds", true, Cat.CLOCK, "Seconds", section = "Time")
+    val CLOCK_LEADING_ZERO = bool("clock_leading_zero", true, Cat.CLOCK, "Leading zero on the hour", "09:41 or 9:41", "Time")
+    val CLOCK_SIZE = int("ct_size", 100, 40, 160, Cat.CLOCK, "Clock size", "Made smaller by itself when it would not fit", "Time")
+    val LIVE_CLOCK = bool("live_clock", true, Cat.CLOCK, "Tick every second", "Off: the clock is redrawn once a minute, which saves battery", "Time")
 
     // ---- Status modules --------------------------------------------------------------------------
     val STATS = order(
@@ -140,25 +148,29 @@ object S {
     val CURRENT_UNIT = pick("current_unit", "auto", Cat.STATS, "The phone reports current in", c("auto" to "Find out by itself", "ua" to "Microamps", "ma" to "Milliamps"), "Change it if the mA or W module shows impossible numbers", "Battery")
 
     // ---- Date and alarm --------------------------------------------------------------------------
+    val TAP_DATE = action("tap_date", "Tap on the date opens", Cat.DATE, "Calendar")
+    val TAP_ALARM = action("tap_alarm", "Tap on the alarm opens", Cat.DATE, "Clock app")
     val DATE_FORMAT = pick(
         "date_format", "yy/MM/dd", Cat.DATE, "Date format",
         c("yy/MM/dd" to "26/12/22", "dd/MM/yy" to "22/12/26", "MM/dd/yy" to "12/22/26", "dd.MM.yy" to "22.12.26", "yyyy-MM-dd" to "2026-12-22", "EEE dd.MM." to "Tue 22.12.", "custom" to "My own pattern"),
+        section = "Date",
     )
-    val DATE_CUSTOM = add(Setting("date_custom", Setting.Type.TEXT, "EEE dd MMM", Cat.DATE, "My own pattern", "Letters as in Java date patterns: d day, M month, y year, E weekday", needs = "date_format" to "custom"))
-    val DATE_SIZE = int("dt_size", 45, 20, 80, Cat.DATE, "Date size")
+    val DATE_CUSTOM = add(Setting("date_custom", Setting.Type.TEXT, "EEE dd MMM", Cat.DATE, "My own pattern", "Letters as in Java date patterns: d day, M month, y year, E weekday", "Date", needs = "date_format" to "custom"))
+    val DATE_SIZE = int("dt_size", 45, 20, 80, Cat.DATE, "Date size", section = "Date")
     val SHOW_ALARM = bool("show_alarm", true, Cat.DATE, "Next alarm", section = "Alarm")
     val ALARM_COLORS = bool("alarm_colors", true, Cat.DATE, "Warn about short sleep", "The alarm turns orange, then red, the less time is left until it rings", "Alarm")
     val ALARM_HOURS_OK = int("alarm_hours_ok", 8, 1, 16, Cat.DATE, "Enough sleep from", section = "Alarm", unit = " h", needs = "alarm_colors" to "true")
     val ALARM_HOURS_SHORT = int("alarm_hours_short", 6, 1, 16, Cat.DATE, "Red below", section = "Alarm", unit = " h", needs = "alarm_colors" to "true")
 
     // ---- Music -----------------------------------------------------------------------------------
-    val MEDIA_SOURCE = pick("media_source", "any", Cat.MUSIC, "Show music from", c("any" to "Any app that plays", "selected" to "Only the apps I choose"), section = "Source")
-    val MEDIA_APPS = add(Setting("media_apps", Setting.Type.APPS, "", Cat.MUSIC, "My music apps", "Other players, videos and browsers are ignored, and the buttons only control these", "Source", needs = "media_source" to "selected"))
+    val MEDIA_APPS = add(Setting("media_apps", Setting.Type.APPS, "", Cat.MUSIC, "Preferred music player", "Only the players chosen here are shown, and the buttons only control these. Other players, videos and browsers are ignored", "Player", unset = "Any app that plays"))
+    val TAP_MUSIC = action("tap_music", "Tap on the music panel opens", Cat.MUSIC, "The player", "The app that plays, else your preferred player")
     val MUSIC_ALBUM = bool("music_album", true, Cat.MUSIC, "Album", section = "Panel")
     val MUSIC_PROGRESS = bool("music_progress", true, Cat.MUSIC, "Progress bar and times", section = "Panel")
     val MUSIC_CONTROLS = bool("music_controls", true, Cat.MUSIC, "Previous, play and next", section = "Panel")
 
     // ---- Weather ---------------------------------------------------------------------------------
+    val TAP_WEATHER = action("tap_weather", "Tap on the weather opens", Cat.WEATHER, "Weather app", "A weather app if one is installed, else the weather settings here")
     val USE_DEVICE_LOCATION = bool("use_device_location", true, Cat.WEATHER, "Use the phone's location", "Without a position the place below is used", "Place")
     val MANUAL_LAT = add(Setting("manual_lat", Setting.Type.NUMBER, "", Cat.WEATHER, "Latitude", "−90 … 90", "Place", -90.0, 90.0))
     val MANUAL_LON = add(Setting("manual_lon", Setting.Type.NUMBER, "", Cat.WEATHER, "Longitude", "−180 … 180", "Place", -180.0, 180.0))
@@ -182,11 +194,7 @@ object S {
     val BUTTONS_PLACE = pick("buttons_place", "weather", Cat.BUTTONS, "Where", c("weather" to "Beside the weather", "row" to "In a row of their own, at the bottom"), "Without a weather panel they get a row of their own")
 
     // ---- Taps and vibration ----------------------------------------------------------------------
-    val TAP_CLOCK = action("tap_clock", "Clock", "By default the clock app")
-    val TAP_DATE = action("tap_date", "Date", "By default the calendar")
-    val TAP_ALARM = action("tap_alarm", "Alarm", "By default the clock app")
-    val TAP_MUSIC = action("tap_music", "Music", "By default the app that plays, else the first of your music apps")
-    val TAP_WEATHER = action("tap_weather", "Weather", "By default a weather app if one is installed")
+    // What a tap opens is defined with each panel above: TAP_CLOCK, TAP_DATE, TAP_ALARM, TAP_MUSIC, TAP_WEATHER.
     val HAPTICS = pick("haptics", "medium", Cat.TAPS, "Vibrate on tap", c("off" to "Off", "light" to "Light", "medium" to "Medium", "strong" to "Strong"), "Buttons on the widget answer with a short vibration", "Vibration")
     val HAPTICS_PANELS = bool("haptics_panels", true, Cat.TAPS, "Also when a tap opens an app", section = "Vibration")
 
@@ -244,6 +252,17 @@ class Prefs(context: Context) {
 
     /** Same file the first versions used, so existing settings are kept. */
     val sp: SharedPreferences = app.getSharedPreferences(app.packageName + "_preferences", Context.MODE_PRIVATE)
+
+    init {
+        // Up to 0.0.1 the chosen players only counted while a second setting said "only the apps I
+        // choose". Now the list alone decides, so a list that was switched off is emptied once.
+        if (sp.contains(LEGACY_MEDIA_SOURCE)) {
+            val used = runCatching { sp.getString(LEGACY_MEDIA_SOURCE, null) }.getOrNull() == "selected"
+            val e = sp.edit().remove(LEGACY_MEDIA_SOURCE)
+            if (!used) e.remove(S.MEDIA_APPS.key)
+            e.apply()
+        }
+    }
 
     /** Current value of [s] (its default when unset or stored with another type by an older version). */
     fun value(s: Setting): Any = runCatching {
@@ -346,12 +365,15 @@ class Prefs(context: Context) {
             val v = value(s)
             if (v != s.default) o.put(s.key, v)
         }
-        return JSONObject().put("app", "widget-central").put("version", 1).put("settings", o).toString(2)
+        return JSONObject().put("app", "widget-central").put("version", EXPORT_VERSION).put("settings", o).toString(2)
     }
 
     /** Applies an [export]; settings it does not name go back to their defaults. Returns how many were set, or -1 when [json] is not an export. */
     fun import(json: String): Int {
         val o = runCatching { JSONObject(json).getJSONObject("settings") }.getOrNull() ?: return -1
+        // An export of 0.0.1 names the players even when they were switched off (see init).
+        val old = runCatching { JSONObject(json).optInt("version", 1) }.getOrDefault(1) < 2
+        if (old && o.optString(LEGACY_MEDIA_SOURCE) != "selected") o.remove(S.MEDIA_APPS.key)
         var n = 0
         for (s in S.ALL) {
             if (!o.has(s.key)) {
@@ -361,5 +383,10 @@ class Prefs(context: Context) {
             if (set(s, o.get(s.key))) n++
         }
         return n
+    }
+
+    private companion object {
+        const val LEGACY_MEDIA_SOURCE = "media_source"
+        const val EXPORT_VERSION = 2
     }
 }

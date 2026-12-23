@@ -32,7 +32,7 @@ class CategoryPage extends StatelessWidget {
         builder: (context, _) {
           final mine = [
             for (final s in store.settings)
-              if (s.cat == category.id) s,
+              if (s.isOn(category.id)) s,
           ];
           final accent = store.status.accent;
           final tiles = <Widget>[];

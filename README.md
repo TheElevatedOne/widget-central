@@ -18,10 +18,12 @@ preset and needs neither KWGT nor any other widget engine. Android 12 to 16.
 - **17 status modules**, up to 12 at once, three to a row: brightness, uptime, battery time, level,
   charge or discharge rate in mA, power in W, temperature and voltage, five volumes, memory, free
   storage, connection, time until the alarm.
-- **Your player only.** Show music from any app that plays or only from the apps you pick; the buttons
-  then control only those.
+- **Your player only.** **Music → Preferred music player**: choose one or several players and only
+  they are shown; the buttons control only those, and a tap opens them. With none chosen any app that
+  plays is shown.
 - **Your apps on tap.** Choose what a tap on the clock, date, alarm, music and weather opens: the
-  default, an app of your choice, the settings or nothing.
+  default, an app of your choice, the settings or nothing. It is the first row on the page of each
+  panel, and all five are together under **Taps and vibration**.
 - **It answers.** Every tap vibrates briefly (off, light, medium or strong).
 - **No account, no key.** Weather comes from [Open-Meteo](https://open-meteo.com/); nothing else leaves the phone.
 
@@ -68,13 +70,13 @@ right now; below it are the pages of settings. Tap the picture to change what st
 |---|---|
 | **Look** | Accent from the wallpaper or your own, panel background and its transparency, corner radius, border width, colour and opacity, line colour and thickness, text, digit and icon colours, font, button colours |
 | **Layout** | Which panels are shown and in which order, the gap between them, the size the widget is fitted into |
-| **Clock** | 12 or 24 hours or as the phone is set, seconds, leading zero, size, ticking every second or every minute |
+| **Clock** | What a tap on the clock opens, 12 or 24 hours or as the phone is set, seconds, leading zero, size, ticking every second or every minute |
 | **Status modules** | Which modules and in which order, text size, how the charge time is found, what counts as fast charging |
-| **Date and alarm** | Date format or your own pattern, size, the next alarm and its warning colours |
-| **Music** | Any player or only your apps, album line, progress bar, buttons |
-| **Weather** | Phone location or a fixed place, refresh interval, units, which values |
+| **Date and alarm** | What a tap on the date and on the alarm opens, date format or your own pattern, size, the next alarm and its warning colours |
+| **Music** | The preferred player (or any app that plays), what a tap opens, album line, progress bar, buttons |
+| **Weather** | What a tap opens, phone location or a fixed place, refresh interval, units, which values |
 | **Buttons** | Which of the three buttons, their order, where they sit |
-| **Taps and vibration** | What a tap on each panel opens, vibration strength |
+| **Taps and vibration** | What a tap on each panel opens (the same rows as on the panels' pages), vibration strength |
 
 A changed setting shows an arrow that puts its default back; a long press does the same. **⋮ → Copy
 all settings** puts every change on the clipboard as text, **Paste settings** applies such a text,

@@ -34,7 +34,8 @@ class SettingTile extends StatelessWidget {
   Widget build(BuildContext context) {
     final s = setting;
     final scheme = Theme.of(context).colorScheme;
-    final subtitle = s.summary.isEmpty ? null : Text(s.summary);
+    // The summary of a tap describes its default: it is shown in the picker, beside that choice.
+    final subtitle = s.summary.isEmpty || s.type == SettingType.action ? null : Text(s.summary);
     final reset = s.isDefault
         ? null
         : IconButton(
@@ -103,14 +104,14 @@ class SettingTile extends StatelessWidget {
         return n == 0 ? 'None' : '$n of ${s.choices.length}';
       case SettingType.apps:
         final n = s.list.length;
-        if (n == 0) return 'None chosen';
+        if (n == 0) return s.unset.isEmpty ? 'None chosen' : s.unset;
         return s.display ?? (n == 1 ? '1 app' : '$n apps');
       case SettingType.action:
         final a = v as String;
         if (a == 'none') return 'Nothing';
         if (a == 'settings') return 'Widget Central';
         if (a.startsWith('app:')) return s.display ?? a.substring(4);
-        return 'Default';
+        return s.unset.isEmpty ? 'Default' : s.unset;
       default:
         return (v is String && v.isEmpty) ? '—' : '$v${s.unit}';
     }
@@ -135,7 +136,14 @@ class SettingTile extends StatelessWidget {
         await Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => OrderPage(store: store, settingKey: s.key)));
       case SettingType.apps:
         final picked = await Navigator.of(context).push(MaterialPageRoute<List<String>>(
-          builder: (_) => AppPickerPage(bridge: store.bridge, title: s.title, selected: s.list, multiple: true, mediaFirst: true),
+          builder: (_) => AppPickerPage(
+            bridge: store.bridge,
+            title: s.title,
+            selected: s.list,
+            multiple: true,
+            mediaFirst: true,
+            note: s.unset.isEmpty ? null : 'With none chosen: ${s.unset.toLowerCase()}.',
+          ),
         ));
         if (picked != null && context.mounted) await _set(context, picked.join(','));
       case SettingType.action:

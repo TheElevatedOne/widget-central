@@ -983,10 +983,9 @@ object Intents {
         launcher("com.google.android.calendar", "com.android.calendar.AllInOneActivity").takeIf { c.resolves(it) }
             ?: Intent.makeMainSelectorActivity(Intent.ACTION_MAIN, Intent.CATEGORY_APP_CALENDAR)
 
-    /** The player that plays; else the first chosen music app; else Poweramp; else the default music app. */
+    /** The player that plays; else the first preferred player; else Poweramp; else the default music app. */
     fun musicPlayer(c: Context, activePackage: String?, cfg: Config): Intent {
-        val chosen = if (MediaReader.onlySelected(cfg)) cfg.list(S.MEDIA_APPS) else emptyList()
-        return (listOfNotNull(activePackage) + chosen).firstNotNullOfOrNull { c.packageManager.getLaunchIntentForPackage(it) }
+        return (listOfNotNull(activePackage) + cfg.list(S.MEDIA_APPS)).firstNotNullOfOrNull { c.packageManager.getLaunchIntentForPackage(it) }
             ?: launcher("com.maxmpz.audioplayer", "com.maxmpz.audioplayer.standard_adaptive").takeIf { c.resolves(it) }
             ?: Intent.makeMainSelectorActivity(Intent.ACTION_MAIN, Intent.CATEGORY_APP_MUSIC)
     }

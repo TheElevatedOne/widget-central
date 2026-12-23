@@ -23,6 +23,10 @@ class FakeNative {
     },
     {'key': 'r_radius', 'type': 'INT', 'default': 40, 'min': 0.0, 'max': 80.0, 'cat': 'LOOK', 'section': 'Panels', 'title': 'Corner radius'},
     {
+      'key': 'tap_clock', 'type': 'ACTION', 'default': 'default', 'cat': 'TAPS', 'also': 'CLOCK', 'section': 'Tap',
+      'title': 'Tap on the clock opens', 'unset': 'Clock app',
+    },
+    {
       'key': 'clock_format', 'type': 'ENUM', 'default': 'system', 'cat': 'CLOCK', 'title': 'Hours',
       'choices': [
         {'value': 'system', 'label': 'As the phone is set'},
@@ -42,18 +46,14 @@ class FakeNative {
       ],
     },
     {
-      'key': 'media_source', 'type': 'ENUM', 'default': 'any', 'cat': 'MUSIC', 'section': 'Source', 'title': 'Show music from',
-      'choices': [
-        {'value': 'any', 'label': 'Any app that plays'},
-        {'value': 'selected', 'label': 'Only the apps I choose'},
-      ],
+      'key': 'media_apps', 'type': 'APPS', 'default': '', 'cat': 'MUSIC', 'section': 'Player', 'title': 'Preferred music player',
+      'summary': 'Only the players chosen here are shown', 'unset': 'Any app that plays',
     },
     {
-      'key': 'media_apps', 'type': 'APPS', 'default': '', 'cat': 'MUSIC', 'section': 'Source', 'title': 'My music apps',
-      'needsKey': 'media_source', 'needsValue': 'selected',
+      'key': 'tap_music', 'type': 'ACTION', 'default': 'default', 'cat': 'TAPS', 'also': 'MUSIC', 'section': 'Tap',
+      'title': 'Tap on the music panel opens', 'unset': 'The player', 'summary': 'The app that plays, else your preferred player',
     },
     {'key': 'manual_name', 'type': 'TEXT', 'default': '', 'cat': 'WEATHER', 'section': 'Place', 'title': 'Name of the place'},
-    {'key': 'tap_clock', 'type': 'ACTION', 'default': 'default', 'cat': 'TAPS', 'section': 'Tap opens', 'title': 'Clock', 'summary': 'By default the clock app'},
   ];
 
   static const categories = [
@@ -247,14 +247,17 @@ void main() {
     await unmount(tester);
   });
 
-  testWidgets('music apps are chosen from the installed apps, players first', (tester) async {
+  testWidgets('the preferred music player is the first row of the music page, chosen from the installed apps', (tester) async {
     final native = await pumpApp(tester);
     await open(tester, 'MUSIC');
-    await tapSetting(tester, 'media_source');
-    await tester.tap(find.byKey(const Key('choice_selected')));
-    await settle(tester);
+    // One row that can always be tapped, saying what holds while nothing is chosen.
+    expect(find.text('Preferred music player'), findsOneWidget);
+    expect(find.text('Any app that plays'), findsOneWidget);
+    expect(tester.widget<ListTile>(find.descendant(of: find.byKey(const Key('setting_media_apps')), matching: find.byType(ListTile))).enabled, isTrue);
+    expect(tester.getTopLeft(find.byKey(const Key('setting_media_apps'))).dy, lessThan(tester.getTopLeft(find.byKey(const Key('setting_tap_music'))).dy));
     await tapSetting(tester, 'media_apps');
     expect(find.text('Music players'), findsOneWidget);
+    expect(find.text('With none chosen: any app that plays.'), findsOneWidget);
     expect(tester.getTopLeft(find.text('Poweramp')).dy, lessThan(tester.getTopLeft(find.text('Browser')).dy));
     await tester.tap(find.byKey(const Key('app_com.maxmpz.audioplayer')));
     await settle(tester);
@@ -262,7 +265,52 @@ void main() {
     await settle(tester);
     expect(native.values['media_apps'], 'com.maxmpz.audioplayer');
     expect(find.text('1 app'), findsOneWidget);
-    expect(tester.widget<ListTile>(find.descendant(of: find.byKey(const Key('setting_media_apps')), matching: find.byType(ListTile))).enabled, isTrue);
+    await unmount(tester);
+  });
+
+  testWidgets('going back from the list of apps keeps what was ticked', (tester) async {
+    final native = await pumpApp(tester);
+    await open(tester, 'MUSIC');
+    await tapSetting(tester, 'media_apps');
+    await tester.tap(find.byKey(const Key('app_com.maxmpz.audioplayer')));
+    await settle(tester);
+    await tester.pageBack();
+    await settle(tester);
+    expect(native.values['media_apps'], 'com.maxmpz.audioplayer');
+    expect(find.text('Preferred music player'), findsOneWidget);
+    await unmount(tester);
+  });
+
+  testWidgets('what a tap opens is on the page of its panel and on the page of all taps', (tester) async {
+    final native = await pumpApp(tester);
+    await open(tester, 'CLOCK');
+    expect(find.text('Tap on the clock opens'), findsOneWidget);
+    expect(find.text('Clock app'), findsOneWidget);
+    expect(find.byKey(const Key('setting_tap_music')), findsNothing);
+    // It is the first row of the page, above the clock's own settings.
+    expect(tester.getTopLeft(find.byKey(const Key('setting_tap_clock'))).dy, lessThan(tester.getTopLeft(find.byKey(const Key('setting_clock_format'))).dy));
+    await tapSetting(tester, 'tap_clock');
+    expect(find.text('The default'), findsOneWidget);
+    await tester.tap(find.byKey(const Key('action_app')));
+    await settle(tester);
+    await tester.tap(find.byKey(const Key('app_com.example.browser')));
+    await settle(tester);
+    expect(native.values['tap_clock'], 'app:com.example.browser');
+    await tester.pageBack();
+    await settle(tester);
+    await open(tester, 'MUSIC');
+    expect(find.text('Tap on the music panel opens'), findsOneWidget);
+    expect(find.text('The player'), findsOneWidget);
+    expect(find.byKey(const Key('setting_tap_clock')), findsNothing);
+    await tapSetting(tester, 'tap_music');
+    expect(find.text('The default: the app that plays, else your preferred player'), findsOneWidget);
+    await tester.tap(find.byKey(const Key('action_default')));
+    await settle(tester);
+    await tester.pageBack();
+    await settle(tester);
+    await open(tester, 'TAPS');
+    expect(find.byKey(const Key('setting_tap_clock')), findsOneWidget);
+    expect(find.byKey(const Key('setting_tap_music')), findsOneWidget);
     await unmount(tester);
   });
 

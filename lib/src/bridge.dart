@@ -49,6 +49,8 @@ class Setting {
     this.needsValue,
     this.maxItems,
     this.display,
+    this.also,
+    this.unset = '',
   });
 
   factory Setting.fromMap(Map<Object?, Object?> m) => Setting(
@@ -71,6 +73,8 @@ class Setting {
         needsValue: m['needsValue'] as String?,
         maxItems: (m['maxItems'] as num?)?.toInt(),
         display: m['display'] as String?,
+        also: m['also'] as String?,
+        unset: (m['unset'] as String?) ?? '',
       );
 
   final String key;
@@ -95,6 +99,15 @@ class Setting {
 
   /// The names of the chosen apps, when the value holds package names.
   final String? display;
+
+  /// Id of a second page it is shown on: what a tap on a panel opens is on the
+  /// page of all taps and on the page of that panel.
+  final String? also;
+
+  /// What the row says while no app is chosen, or while a tap keeps its default.
+  final String unset;
+
+  bool isOn(String page) => cat == page || also == page;
 
   bool get isDefault => _normalize(value) == _normalize(defaultValue);
 

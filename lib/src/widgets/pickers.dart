@@ -35,25 +35,27 @@ Future<String?> showActionPicker(BuildContext context, {required Store store, re
   return showDialog<String>(
     context: context,
     builder: (context) => SimpleDialog(
-      title: Text('Tap on: ${setting.title}'),
+      title: Text(setting.title),
       children: [
         ListTile(
           key: const Key('action_default'),
           leading: Icon(current == 'default' ? Icons.radio_button_checked : Icons.radio_button_unchecked),
-          title: const Text('Default'),
-          subtitle: setting.summary.isEmpty ? null : Text(setting.summary),
+          title: Text(setting.unset.isEmpty ? 'Default' : setting.unset),
+          subtitle: Text(setting.summary.isEmpty
+              ? 'The default'
+              : 'The default: ${setting.summary[0].toLowerCase()}${setting.summary.substring(1)}'),
           onTap: () => Navigator.pop(context, 'default'),
         ),
         ListTile(
           key: const Key('action_app'),
           leading: Icon(current.startsWith('app:') ? Icons.radio_button_checked : Icons.radio_button_unchecked),
           title: const Text('An app I choose'),
-          subtitle: current.startsWith('app:') ? Text(current.substring(4)) : null,
+          subtitle: current.startsWith('app:') ? Text(setting.display ?? current.substring(4)) : null,
           onTap: () async {
             final picked = await Navigator.of(context).push(MaterialPageRoute<List<String>>(
               builder: (_) => AppPickerPage(
                 bridge: store.bridge,
-                title: 'Tap on: ${setting.title}',
+                title: setting.title,
                 selected: [if (current.startsWith('app:')) current.substring(4)],
                 mediaFirst: setting.key == 'tap_music',
               ),
@@ -193,6 +195,7 @@ class AppPickerPage extends StatefulWidget {
     this.selected = const [],
     this.multiple = false,
     this.mediaFirst = false,
+    this.note,
   });
 
   final CentralBridge bridge;
@@ -202,6 +205,9 @@ class AppPickerPage extends StatefulWidget {
 
   /// Music players on top, under a heading of their own.
   final bool mediaFirst;
+
+  /// A line under the search box, such as what choosing none means.
+  final String? note;
 
   @override
   State<AppPickerPage> createState() => _AppPickerPageState();
@@ -278,6 +284,17 @@ class _AppPickerPageState extends State<AppPickerPage> {
       for (final a in shown)
         if (!chosen.contains(a) && !media.contains(a)) a,
     ];
+    // Ticking apps is the choice: going back keeps it, the same as Done.
+    return PopScope<List<String>>(
+      canPop: !widget.multiple,
+      onPopInvokedWithResult: (didPop, _) {
+        if (!didPop) Navigator.pop(context, _selected.toList());
+      },
+      child: _page(context, apps, shown, chosen, media, rest),
+    );
+  }
+
+  Widget _page(BuildContext context, List<AppInfo>? apps, List<AppInfo> shown, List<AppInfo> chosen, List<AppInfo> media, List<AppInfo> rest) {
     return Scaffold(
       appBar: AppBar(
         title: Text(widget.title),
@@ -302,6 +319,11 @@ class _AppPickerPageState extends State<AppPickerPage> {
                     onChanged: (v) => setState(() => _query = v),
                   ),
                 ),
+                if (widget.note != null)
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(16, 12, 16, 0),
+                    child: Text(widget.note!, style: Theme.of(context).textTheme.bodySmall),
+                  ),
                 if (chosen.isNotEmpty) _heading('Chosen'),
                 for (final a in chosen) _row(a),
                 if (media.isNotEmpty) _heading('Music players'),
