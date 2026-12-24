@@ -38,6 +38,7 @@ preset and needs neither KWGT nor any other widget engine. Android 12 to 16.
 - **[Where it comes from](#where-it-comes-from)**
 - **[Project layout](#project-layout)**
 - **[Credits](#credits)**
+- **[License](#license)**
 
 ## Widgets
 
@@ -233,3 +234,7 @@ tools/svg2vd.py          Converts the preset's SVG icons to vector drawables
 - Icons are from the original preset (based on Material Symbols and Bootstrap Icons).
 - Font: JetBrains Mono, SIL Open Font License 1.1 (`third_party/JetBrainsMono-OFL.txt`).
 - Weather: [Open-Meteo](https://open-meteo.com/).
+
+## License
+
+GPL-3.0-or-later, see [LICENSE](LICENSE).
